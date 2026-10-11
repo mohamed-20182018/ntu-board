@@ -19,6 +19,7 @@ function make() {
   if (process.env.VERCEL || process.env.NODE_ENV === 'production') throw new Error('DATABASE_URL is not set. Connect a Postgres database (Neon) to this Vercel project.');
   const { PGlite } = require('@electric-sql/pglite');
   const dir = process.env.PGLITE_DIR || path.join(__dirname, '..', '.data', 'pglite');
+  if (dir !== 'memory') fs.mkdirSync(dir, { recursive: true }); // first run: create .data/pglite
   const db = dir === 'memory' ? new PGlite() : new PGlite(dir);
   return { kind: 'pglite', query: (t, p) => db.query(t, p), exec: t => db.exec(t), close: () => db.close() };
 }
