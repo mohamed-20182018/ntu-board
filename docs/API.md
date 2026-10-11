@@ -225,6 +225,15 @@ All thread routes require auth. A user may touch a thread only if they are its c
 
 Threads also carry `clientAvatar`, `clientLateFeeDefaults` (so a business sees a customer's record in the chat header) and `lateFees` (the fees on that chat). System messages about a late fee carry `lateFeeId`. `User` objects now include `avatar`, `bio`, `createdAt`.
 
+### Read receipts and typing
+Thread objects carry `otherReadAt` (when the other person last read the chat, or null) and `otherTyping` (true if they typed in the last 6 seconds). A message you sent is "read" when `otherReadAt` is at or after its `createdAt`.
+
+| | |
+|---|---|
+| `GET /threads/:id/messages?after=` | Returns `{ items, otherReadAt, otherTyping }`. The open chat calls this every 2 seconds. |
+| `POST /threads/:id/typing` | (auth, participants only) "I'm typing". The page sends it at most every 3 seconds while you type. `204`. |
+| `POST /threads/:id/read` | Also records the read time used for receipts. Sending a message counts as reading the chat and clears your "typing". |
+
 ## Rules the server must enforce
 
 The front end hides buttons, but anyone can call the API directly.

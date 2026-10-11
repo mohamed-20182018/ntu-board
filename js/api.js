@@ -127,6 +127,9 @@ const API = (() => {
     threads: async (as, listingId) => (await get('/threads', { as, listingId })).items,
     openThread: async (listingId, text) => (await post('/threads', { listingId, text })).thread,
     thread: (id, as) => get('/threads/' + encodeURIComponent(id), { as }),
+    /* { items, otherReadAt, otherTyping }: new messages plus read receipts and "typing…" for the open chat */
+    chatPoll: (id, after, as) => get('/threads/' + encodeURIComponent(id) + '/messages', { after, as }),
+    typing: (id, as) => post('/threads/' + encodeURIComponent(id) + '/typing', null, { as }),
     newMessages: async (id, after, as) => (await get('/threads/' + encodeURIComponent(id) + '/messages', { after, as })).items,
     sendMessage: async (id, text, as) => (await post('/threads/' + encodeURIComponent(id) + '/messages', { text }, { as })).message,
     markRead: (id, as) => post('/threads/' + encodeURIComponent(id) + '/read', null, { as }),

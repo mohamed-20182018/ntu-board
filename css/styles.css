@@ -317,10 +317,10 @@ textarea{resize:vertical;min-height:84px}
 .mback{display:none}
 .mmsgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .mb{max-width:78%;display:grid;gap:3px}
-.mb span{padding:10px 14px;border-radius:18px;border:2px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.mb>span{padding:10px 14px;border-radius:18px;border:2px solid var(--line);font-size:15px;overflow-wrap:anywhere}
 .mb small{font-size:11px;color:var(--muted)}
-.mb.me{align-self:flex-end}.mb.me span{background:var(--pink);color:var(--onpop);border-bottom-right-radius:4px}.mb.me small{text-align:right}
-.mb.them{align-self:flex-start}.mb.them span{background:var(--surface);border-bottom-left-radius:4px}
+.mb.me{align-self:flex-end}.mb.me>span{background:var(--pink);color:var(--onpop);border-bottom-right-radius:4px}.mb.me small{text-align:right}
+.mb.them{align-self:flex-start}.mb.them>span{background:var(--surface);border-bottom-left-radius:4px}
 .msys{align-self:center;text-align:center;font-size:13px;color:var(--muted);background:var(--chip);border-radius:999px;padding:6px 14px}
 .mq{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 8px}
 .mform{display:flex;gap:10px;padding:10px 16px 4px}
@@ -355,6 +355,18 @@ textarea{resize:vertical;min-height:84px}
 .btn[aria-busy="true"]::after{content:"";width:12px;height:12px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .mb.sending{opacity:.55}
+/* read receipts: pink circle with one tick = sent, two pink ticks = read */
+.mb small{display:flex;align-items:center;gap:5px}
+.mb.me small{justify-content:flex-end}
+.rc{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;background:var(--pink);color:var(--onpop);border:1.5px solid var(--line);flex:none}
+.rc.read{width:auto;height:auto;border:0;border-radius:0;background:none;color:var(--pink)}
+.rc.read svg{width:19px;height:14px;stroke-width:2.6}
+/* typing… bubble */
+.mtyping>span{display:inline-flex;gap:4px;align-items:center;padding:12px 14px}
+.mtyping i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:mty 1.1s infinite ease-in-out}
+.mtyping i:nth-child(2){animation-delay:.15s}.mtyping i:nth-child(3){animation-delay:.3s}
+@keyframes mty{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.mtyping i{animation:none}}
 .upnote{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 @media (prefers-reduced-motion:reduce){.sk,.btn[aria-busy="true"]::after{animation:none}}
 
@@ -364,13 +376,16 @@ textarea{resize:vertical;min-height:84px}
 .dcover .pat{opacity:.5}
 .dprof.tw{align-items:flex-start;margin-top:0;padding:0 0 4px}
 .dprof.tw .av{--s:104px!important;margin-top:-52px;border-width:4px;border-color:var(--bg);box-shadow:0 0 0 2px var(--line),3px 3px 0 2px var(--shadow);position:relative;z-index:1}
-.dprof.tw .dinfo{padding-top:10px;min-width:0}
+.dprof.tw .dinfo{padding-top:8px;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+/* the business name sits beside the picture, just under the cover */
+.dprof.tw .dname{margin:0;font-size:24px;font-weight:900;overflow-wrap:anywhere}
+.dprof.tw + .stat-line{margin-top:10px}
 .dname{font-family:var(--display);font-size:22px;letter-spacing:-.02em;margin:8px 0 0;line-height:1.15}
 .stat-line{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:6px;font-size:14px;color:var(--muted)}
 .stat-line b{color:var(--ink)}
 .rtime{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
 .rtime svg{flex:none}
-@media (max-width:520px){.dcover{margin-inline:-20px;height:120px}.dprof.tw .av{--s:88px!important;margin-top:-44px}}
+@media (max-width:520px){.dcover{margin-inline:-20px;height:120px}.dprof.tw .av{--s:88px!important;margin-top:-44px}.dprof.tw .dname{font-size:20px}}
 
 /* chat header for a business */
 .mchead.rich{align-items:center}

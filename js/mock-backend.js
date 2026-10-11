@@ -129,9 +129,10 @@
       if (method === 'GET' && path === '/threads') return this._threads(this._auth(user), q);
       if (method === 'POST' && path === '/threads') return this._openThread(this._auth(user), b);
       if (method === 'GET' && (p = m(/^\/threads\/([^/]+)$/))) { const { t, role } = this._thread(p[0], this._auth(user), q.as); return { body: { thread: this._threadView(t, role), messages: this._msgs(t.id) } }; }
-      if (method === 'GET' && (p = m(/^\/threads\/([^/]+)\/messages$/))) { const { t } = this._thread(p[0], this._auth(user), q.as); return { body: { items: this._msgs(t.id, q.after) } }; }
+      if (method === 'GET' && (p = m(/^\/threads\/([^/]+)\/messages$/))) { const { t, role } = this._thread(p[0], this._auth(user), q.as); return { body: Object.assign({ items: this._msgs(t.id, q.after) }, this._receipts(t, role)) }; }
+      if (method === 'POST' && (p = m(/^\/threads\/([^/]+)\/typing$/))) { const { t, role } = this._thread(p[0], this._auth(user), q.as); t.typingAt = t.typingAt || {}; t.typingAt[role] = Date.now(); return { status: 204 }; }
       if (method === 'POST' && (p = m(/^\/threads\/([^/]+)\/messages$/))) return this._send(this._auth(user), p[0], b, q.as || b.as);
-      if (method === 'POST' && (p = m(/^\/threads\/([^/]+)\/read$/))) { const { t, role } = this._thread(p[0], this._auth(user), q.as); t.unread[role] = 0; this._changed(); return { status: 204 }; }
+      if (method === 'POST' && (p = m(/^\/threads\/([^/]+)\/read$/))) { const { t, role } = this._thread(p[0], this._auth(user), q.as); t.unread[role] = 0; t.readAt = t.readAt || {}; t.readAt[role] = new Date().toISOString(); this._changed(); return { status: 204 }; }
       if (method === 'POST' && (p = m(/^\/threads\/([^/]+)\/complete$/))) return this._complete(this._auth(user), p[0], q.as);
       if (method === 'GET' && path === '/me/profile') return { body: this._profile(this._auth(user), true) };
       if (method === 'POST' && path === '/me/profile') {
@@ -373,7 +374,12 @@
       const st = this._stats(l);
       return { id: t.id, listingId: l.id, listingName: l.name, listingCat: l.cat, listingSub: l.sub || null, listingAvatar: this._url(l.avatarId), listingRating: st.avg == null ? null : Math.round(st.avg * 10) / 10, listingReviewCount: st.count, avgResponseSeconds: this._resp(l.id), clientId: t.clientId, clientName: c ? c.name : 'Student',
         lastMessage: last ? { id: last.id, from: last.from, text: last.text, createdAt: last.createdAt } : null, unread: t.unread[role] || 0, clientAvatar: c ? this._url(c.avatarId) : null, clientLateFeeDefaults: this._userStats(t.clientId).lateFeeDefaults,
-        lateFees: this.s.lateFees.filter(f => f.threadId === t.id).map(f => this._feeView(f)), appointmentCompleted: !!t.completed || this._hasAppt(t.clientId, l.id) };
+        lateFees: this.s.lateFees.filter(f => f.threadId === t.id).map(f => this._feeView(f)), appointmentCompleted: !!t.completed || this._hasAppt(t.clientId, l.id), ...this._receipts(t, role) };
+    }
+    /* read receipts and "typing…" as seen by `role` (about the other side) */
+    _receipts(t, role) {
+      const o = role === 'business' ? 'client' : 'business';
+      return { otherReadAt: (t.readAt || {})[o] || null, otherTyping: Date.now() - ((t.typingAt || {})[o] || 0) < 6000 };
     }
     _threads(user, q) {
       const as = q.as === 'business' ? 'business' : 'client';
@@ -407,6 +413,7 @@
       const { t, role } = this._thread(id, user, as), text = str(b.text, 500);
       if (!text) throw bad('Write a message first.');
       const from = role === 'business' ? 'business' : 'client', m = this._addMsg(t, from, text);
+      t.readAt = t.readAt || {}; t.readAt[from] = new Date().toISOString(); t.unread[from] = 0; if (t.typingAt) t.typingAt[from] = 0;
       if (from === 'business') t.unread.client++; else { t.unread.business++; this._autoReply(t); }
       this._changed();
       return { status: 201, body: { message: m } };
@@ -414,6 +421,7 @@
     _autoReply(t) {
       if (!this.opts.autoReply) return;
       setTimeout(() => {
+        t.readAt = t.readAt || {}; t.readAt.business = new Date().toISOString();   // the demo business "reads" your message, then answers
         this._addMsg(t, 'business', 'Thanks for your message! I will get back to you shortly.', { auto: true });
         t.unread.client++; this._changed();
       }, 1400);

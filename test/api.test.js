@@ -391,3 +391,27 @@ test('works behind the Vercel rewrite (/api/index?__path=...)', async () => {
   assert.equal(d.status, 200);
   assert.equal((await fetch(base + '/api/index?__path=../../etc/passwd')).status, 404);
 });
+
+test('read receipts and typing are shared only between the two people in a chat', async () => {
+  const biz = await businessWithListing();
+  const stu = await newUser('student');
+  const nosy = await newUser('student');
+  const tid = (await stu.post('/threads', { listingId: biz.listing.id, text: 'Hello?' })).body.thread.id;
+
+  let s = await stu.get('/threads/' + tid + '/messages');
+  assert.equal(s.body.otherReadAt, null, 'not read yet');
+  assert.equal(s.body.otherTyping, false);
+
+  assert.equal((await biz.post('/threads/' + tid + '/read')).status, 204);
+  s = await stu.get('/threads/' + tid + '/messages');
+  assert.ok(Date.parse(s.body.otherReadAt) >= Date.parse(s.body.items[0].createdAt), 'business has read it');
+
+  assert.equal((await biz.post('/threads/' + tid + '/typing')).status, 204);
+  assert.equal((await stu.get('/threads/' + tid + '/messages')).body.otherTyping, true);
+  assert.equal((await biz.get('/threads/' + tid + '/messages')).body.otherTyping, false, 'you never see yourself typing');
+  await biz.post('/threads/' + tid + '/messages', { text: 'Yes!' });
+  assert.equal((await stu.get('/threads/' + tid + '/messages')).body.otherTyping, false, 'sending stops typing');
+
+  assert.equal((await nosy.post('/threads/' + tid + '/typing')).status, 404);
+  assert.equal((await nosy.get('/threads/' + tid + '/messages')).status, 404);
+});

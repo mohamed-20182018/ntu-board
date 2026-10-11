@@ -93,6 +93,12 @@ create table if not exists threads (
   unique (listing_id, client_id)
 );
 
+-- Read receipts and "typing…": when each side last read the chat and last typed in it.
+alter table threads add column if not exists client_read_at     timestamptz;
+alter table threads add column if not exists business_read_at   timestamptz;
+alter table threads add column if not exists client_typing_at   timestamptz;
+alter table threads add column if not exists business_typing_at timestamptz;
+
 create table if not exists messages (
   seq         bigserial primary key,
   id          text not null unique,

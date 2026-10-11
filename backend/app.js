@@ -239,6 +239,8 @@ const THREAD_SEL = `select t.*, l.name as l_name, l.cat as l_cat, l.sub as l_sub
     (select count(*)::int from late_fees f where f.user_id = t.client_id and f.status = 'unpaid') as c_defaults,
     exists (select 1 from appointments a where a.user_id = t.client_id and a.listing_id = t.listing_id) as appt,
     lm.id as lm_id, lm.sender as lm_sender, lm.text as lm_text, lm.created_at as lm_at,
+    (t.client_typing_at > now() - interval '6 seconds') as client_typing,
+    (t.business_typing_at > now() - interval '6 seconds') as business_typing,
     (select max(m2.created_at) from messages m2 where m2.thread_id = t.id) as last_at
   from threads t
   join listings l on l.id = t.listing_id
@@ -259,9 +261,14 @@ async function threadViews(rows, role) {
     lastMessage: t.lm_id ? { id: t.lm_id, from: t.lm_sender, text: t.lm_text, createdAt: iso(t.lm_at) } : null,
     unread: role === 'business' ? t.unread_business : t.unread_client,
     lateFees: fees.filter(f => f.thread_id === t.id).map(feeView),
-    appointmentCompleted: !!t.completed || !!t.appt
+    appointmentCompleted: !!t.completed || !!t.appt,
+    ...receipts(t, role)
   })).sort((a, b) => byNewest((a.lastMessage || {}).createdAt, (b.lastMessage || {}).createdAt));
 }
+/* What one side may know about the other: when they last read the chat (read receipts) and whether they are typing now. */
+const receipts = (t, role) => role === 'business'
+  ? { otherReadAt: iso(t.client_read_at), otherTyping: !!t.client_typing }
+  : { otherReadAt: iso(t.business_read_at), otherTyping: !!t.business_typing };
 async function threadView(tid, role) { return (await threadViews(await db.q(THREAD_SEL + ' where t.id = $1', [tid]), role))[0]; }
 
 /* Loads a conversation and works out whether the user is the student (client) or the business in it.
@@ -297,7 +304,10 @@ async function openThread(user, b) {
   let t = await db.one('insert into threads (id, listing_id, client_id) values ($1, $2, $3) on conflict (listing_id, client_id) do nothing returning *', [id('th'), l.id, user.id]);
   const created = !!t;
   if (!t) t = await db.one('select * from threads where listing_id = $1 and client_id = $2', [l.id, user.id]);
-  if (text) { await addMsg(t.id, 'client', text); await bumpUnread(t.id, 'business'); }
+  if (text) {
+    await addMsg(t.id, 'client', text); await bumpUnread(t.id, 'business');
+    await db.q('update threads set client_typing_at = null, client_read_at = now() where id = $1', [t.id]);
+  }
   return { status: created ? 201 : 200, body: { thread: await threadView(t.id, 'client') } };
 }
 
@@ -523,8 +533,18 @@ route('GET', '/threads/:id', async c => {
   return { body: { thread: await threadView(t.id, role), messages: await msgs(t.id) } };
 });
 route('GET', '/threads/:id/messages', async c => {
-  const { t } = await myThread(c.p[0], auth(c.user));
-  return { body: { items: await msgs(t.id, c.q.after) } };
+  const { t, role } = await myThread(c.p[0], auth(c.user));
+  const st = await db.one(`select client_read_at, business_read_at,
+      (client_typing_at > now() - interval '6 seconds') as client_typing,
+      (business_typing_at > now() - interval '6 seconds') as business_typing from threads where id = $1`, [t.id]);
+  return { body: Object.assign({ items: await msgs(t.id, c.q.after) }, receipts(st, role)) };
+});
+/* "typing…": the page sends this every few seconds while you type. It shows for 6 seconds after the last one. */
+route('POST', '/threads/:id/typing', async c => {
+  const u = auth(c.user), { t, role } = await myThread(c.p[0], u);
+  await sec.limit('typing:' + u.id, 40, 60);
+  await db.q(role === 'business' ? 'update threads set business_typing_at = now() where id = $1' : 'update threads set client_typing_at = now() where id = $1', [t.id]);
+  return { status: 204 };
 });
 route('POST', '/threads/:id/messages', async c => {
   const u = auth(c.user), { t, role } = await myThread(c.p[0], u), text = str(c.b.text, 500);
@@ -532,11 +552,15 @@ route('POST', '/threads/:id/messages', async c => {
   await sec.limit('msg:' + u.id, 30, 60, 'You are sending messages very fast. Wait a moment.');
   const m = await addMsg(t.id, role === 'business' ? 'business' : 'client', text);
   await bumpUnread(t.id, role === 'business' ? 'client' : 'business');
+  /* sending stops your "typing…" and means you've seen everything before it */
+  await db.q(role === 'business'
+    ? 'update threads set business_typing_at = null, business_read_at = now(), unread_business = 0 where id = $1'
+    : 'update threads set client_typing_at = null, client_read_at = now(), unread_client = 0 where id = $1', [t.id]);
   return { status: 201, body: { message: msgView(m) } };
 });
 route('POST', '/threads/:id/read', async c => {
   const { t, role } = await myThread(c.p[0], auth(c.user));
-  await db.q(role === 'business' ? 'update threads set unread_business = 0 where id = $1' : 'update threads set unread_client = 0 where id = $1', [t.id]);
+  await db.q(role === 'business' ? 'update threads set unread_business = 0, business_read_at = now() where id = $1' : 'update threads set unread_client = 0, client_read_at = now() where id = $1', [t.id]);
   return { status: 204 };
 });
 route('POST', '/threads/:id/complete', async c => {

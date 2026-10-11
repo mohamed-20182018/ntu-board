@@ -56,7 +56,8 @@ async function seed(opts) {
   if (demo) {
     const fade = 'svc_fade-theory', mins = m => at(m * 60000);
     const th = async (tid, uid, msgs, unreadBiz, completed) => {
-      await db.q('insert into threads (id, listing_id, client_id, completed, unread_business, created_at) values ($1, $2, $3, $4, $5, $6)', [tid, fade, uid, !!completed, unreadBiz, msgs[0].at]);
+      await db.q(`insert into threads (id, listing_id, client_id, completed, unread_business, created_at, client_read_at, business_read_at)
+                  values ($1, $2, $3, $4, $5, $6, now(), case when $5 = 0 then now() end)`, [tid, fade, uid, !!completed, unreadBiz, msgs[0].at]);
       for (const m of msgs) await db.q('insert into messages (id, thread_id, sender, text, created_at) values ($1, $2, $3, $4, $5)', [id('m'), tid, m.f, m.t, m.at]);
     };
     await th('th_seed1', users.maya, [{ f: 'client', t: 'Do you do fades on longer hair? Booking for my brother.', at: mins(95) }], 1);
