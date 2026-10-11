@@ -2,14 +2,15 @@
 
 This is everything the front end expects from a backend. Build to this and the site works with no front-end changes.
 
-- Base URL: set `apiBase` in `js/config.js` (for example `https://api.example.com/api/v1`).
-- Format: JSON in, JSON out (`Content-Type: application/json`), except uploads (multipart).
-- Auth: `Authorization: Bearer <token>`. The token comes from `signup` or `login`. The front end keeps it in `localStorage`. If you prefer an HttpOnly cookie, set `useCookies: true` in config and the client sends `credentials: "include"`; you must then allow that origin with CORS credentials.
-- Times: ISO 8601 UTC strings (`2026-10-08T14:03:00Z`). The front end formats them.
-- IDs: opaque strings. The front end never parses them.
-- CORS: allow the front-end origin, methods `GET POST DELETE OPTIONS`, headers `Authorization, Content-Type`.
+The real implementation is `backend/app.js` (run locally with `npm run dev`, on Vercel as `api/index.js`). `js/mock-backend.js` is a simpler in-browser copy used only for demo mode.
 
-A working reference implementation of this whole contract lives in `js/mock-backend.js` and runs in Node via `server/dev-server.js`. When this document and the behaviour are unclear, read that file.
+- Base URL: `/api/v1` on the same site as the pages. Keep it same-site: the session cookie and the Origin check depend on it.
+- Format: JSON in, JSON out (`Content-Type: application/json` is required on every POST with a body), except uploads (multipart).
+- Auth: an `HttpOnly`, `Secure`, `SameSite=Lax` session cookie (`__Host-board_sid` in production, `board_sid` on localhost). JavaScript can't read it. It is set by login, email confirmation and password reset, lasts 30 days, and is cleared by logout. Only a SHA-256 hash of it is stored in the database.
+- Every POST must carry an `Origin` header matching the site (browsers add it). Others get `403 forbidden`.
+- Times: ISO 8601 UTC strings (`2026-10-08T14:03:00Z`). The front end formats them.
+- IDs: opaque random strings. The front end never parses them.
+- Every API reply has `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `default-src 'none'` CSP.
 
 ## Two kinds of account
 
@@ -38,14 +39,19 @@ Every non-2xx response has this body:
 | HTTP | `code` | When |
 |---|---|---|
 | 400 | `validation_failed` | Bad or missing input |
-| 401 | `unauthenticated` | No token, bad token, expired session. The front end logs the user out and asks them to sign in again |
+| 400 | `invalid_token` | An email link that is wrong, used or expired |
+| 401 | `unauthenticated` | Not logged in or the session ended. The front end logs the user out and asks them to sign in again |
+| 401 | `invalid_credentials` | Login with a wrong email or password (one message for both) |
+| 403 | `email_unverified` | Login with the right password before the email is confirmed. A new link is sent |
 | 403 | `forbidden` | Signed in but not allowed (not your listing, not your thread) |
 | 403 | `not_eligible` | Review rules not met |
 | 404 | `not_found` | Missing resource |
-| 409 | `conflict` | Email already registered, already reviewed |
+| 405 | `method_not_allowed` | Right path, wrong method |
+| 409 | `conflict` | Already reviewed |
 | 413 | `too_large` | Upload too big |
 | 415 | `unsupported_type` | Upload is not an allowed image type |
-| 429 | `rate_limited` | Too many requests (send `Retry-After`) |
+| 429 | `rate_limited` | Too many tries (login, sign-up, messages, uploads and so on) |
+| 500 | `server_error` | Our fault. Never includes details |
 
 ## Objects
 
@@ -122,10 +128,16 @@ Every non-2xx response has this body:
 ### Auth
 | | |
 |---|---|
-| `POST /auth/signup` | body `{ name, email, password, type }`. Any valid email. Password min 8. `type` is `student` or `business`. Returns `201 { user, token }`. 409 if the email exists. Hash passwords with argon2 or bcrypt. Send a verification email; the account can work meanwhile. |
-| `POST /auth/login` | body `{ email, password }`. Returns `{ user, token }`. Use one generic 401 message for wrong email or wrong password. |
-| `POST /auth/logout` | Revokes the token. `204`. |
-| `GET /auth/me` | Returns `{ user }` for the token, or 401. The front end calls this on page load. |
+| `POST /auth/signup` | body `{ name, email, password, type }`. Password 8 to 128 characters. `type` is `student` or `business`. Always returns `202 { pending: true, email }`, even if the email already has an account (then the owner gets an "you already have an account" email instead), so sign-up can't be used to find out who is registered. Sends a confirmation link that expires in 24 hours. No session until the email is confirmed. |
+| `POST /auth/verify` | body `{ token }` from the link `verify.html#token=…`. Confirms the email, sets the password chosen in the sign-up that sent this link, logs out any other sessions and logs in (sets the cookie). Returns `{ user }`. `400 invalid_token` if wrong, used or expired. Each link works once. |
+| `POST /auth/resend-verification` | body `{ email }`. Sends a new confirmation link if that address has an unconfirmed account. Always `204`. |
+| `POST /auth/login` | body `{ email, password }`. Returns `{ user }` and sets the cookie. `401 invalid_credentials` for a wrong email or password. `403 email_unverified` if the password is right but the email isn't confirmed yet (a new link is sent). Limited to 8 tries per email and 30 per connection every 15 minutes. |
+| `POST /auth/forgot` | body `{ email }`. Sends a reset link (`reset.html#token=…`, expires in 30 minutes, cancels older ones) if the address has an account. Always `204`. |
+| `POST /auth/reset` | body `{ token, password }`. Sets the new password, logs out every other session, logs in here and emails the owner that the password changed. Returns `{ user }`. |
+| `POST /auth/logout` | Ends the session on the server and clears the cookie. `204`. |
+| `GET /auth/me` | Returns `{ user }` (with `email`, the only place an email is ever returned), or 401. The front end calls this on page load. |
+
+Email links carry the token after `#`, which browsers never send to a server or in a `Referer` header. `verify.html` and `reset.html` remove it from the address bar straight away.
 
 ### Listings
 `GET /listings` query: `kind` (required), `category`, `sub`, `q` (search words), `sort` (`top`, `near`, `price`, `reviews`, `reply`; empty = your default order), `lat`/`lng` (optional, the student's rough location; when sent, add `distanceKm` to each item so cards can show "0.4 mi away"), `minRating` (1 to 5), `limit` (default 24, max 100), `offset`.
@@ -167,7 +179,7 @@ Business:
 `POST /auth/upgrade` (auth) switches the account to `business`. Returns `{ user }`.
 
 ### Uploads
-`POST /uploads` (auth), `multipart/form-data` with fields `file` and `purpose` (`avatar`, `banner` or `photo`; no GIF for avatar or banner). Allowed: JPEG, PNG, WebP (GIF for photos). Max 5 MB (the front end resizes before sending, but never trust that: check type by content, re-encode, strip EXIF, serve from a separate domain or with `Content-Disposition`). Returns `201 { "id": "up_1", "url": "https://.../up_1.jpg" }`.
+`POST /uploads` (auth), `multipart/form-data` with fields `file` and `purpose` (`avatar`, `banner` or `photo`; no GIF for avatar or banner). Allowed: JPEG, PNG, WebP (GIF for photos). Max 4 MB. The server reads the picture itself (the file name and the type the browser claims are ignored), re-encodes it to WebP at a fixed size (avatar 512×512, banner 1500×500, photo up to 1600), which removes all metadata including GPS location, and stores it in Vercel Blob. Returns `201 { "id": "up_…", "url": "https://….public.blob.vercel-storage.com/uploads/….webp" }` (`/uploads/….webp` locally). An upload can only be attached to a listing or profile by the person who uploaded it.
 
 ### Reviews
 `GET /listings/:id/reviews` returns:
@@ -225,12 +237,15 @@ The front end hides buttons, but anyone can call the API directly.
 6. Passwords hashed, login rate limited, sessions revocable.
 7. Never trust `mine`, `ownerId`, `author`, or `verified` from the request body.
 
+8. A student's profile (`GET /users/:id`) is only shown to themselves and to businesses they have messaged. Businesses' profiles are shown to anyone logged in. Emails are never shown to other people.
+9. Example listings (from `npm run seed`) have no owner and can't be messaged.
+
 ## Notes for thread routes
 
-Every thread route also receives `?as=client|business`. A real backend can ignore it, because a user is either the thread's client or its listing's owner, never both. The mock uses it because in demo mode one account may act as both.
+Every thread route also receives `?as=client|business`. The real backend ignores it: a user is either the thread's client or its listing's owner, never both. Anyone else gets `404`, so ids of other people's conversations reveal nothing.
 
 ## Mock-only extras (not part of the contract)
 
-`POST /demo/appointments { listingId }` makes the signed-in student eligible to review, so the review flow can be tried without an owner. Only the mock backend has it.
+`POST /demo/appointments { listingId }` makes the signed-in student eligible to review, so the review flow can be tried without an owner. Only the mock backend has it. In demo mode sign-up logs you in straight away, and email links don't work.
 
-The mock ships a demo business account that owns Fade Theory: `owner@demo.test` / `demo1234`. The login form shows a shortcut for it when `demoLogins` is true in `js/config.js` (turn that off in production).
+Demo accounts (`owner@demo.test` / `demo1234` owns Fade Theory, `maya@demo.test` / `demo1234` is a student) exist in the mock and in the local database `npm run dev` creates. They are never created when `DATABASE_URL` is set.

@@ -706,3 +706,5 @@ textarea{resize:vertical;min-height:84px}
 }
 .pc .pinfo{overflow:visible;align-content:center}
 .pc .pdesc{-webkit-line-clamp:1;line-height:1.45;min-height:1.45em}
+.acct{max-width:560px}
+.acct .f input{width:100%}

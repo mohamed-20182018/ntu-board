@@ -105,6 +105,9 @@
       if (method === 'POST' && path === '/auth/signup') return this._signup(b);
       if (method === 'POST' && path === '/auth/login') return this._login(b);
       if (method === 'POST' && path === '/auth/logout') { if (req.token) { delete this.s.sessions[req.token]; this._changed(); } return { status: 204 }; }
+      /* Demo mode sends no emails, so these just answer the way the real backend does. */
+      if (method === 'POST' && (path === '/auth/forgot' || path === '/auth/resend-verification')) return { status: 204 };
+      if (method === 'POST' && (path === '/auth/verify' || path === '/auth/reset')) throw new HttpError(400, 'invalid_token', 'Email links only work with the real backend, not in demo mode.');
       if (method === 'GET' && path === '/auth/me') { this._auth(user); return { body: { user: this._pubUser(user) } }; }
 
       if (method === 'GET' && path === '/listings') return this._list(q);

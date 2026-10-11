@@ -7,12 +7,16 @@ class ApiError extends Error {
 const API = (() => {
   const cfg = Object.assign({ mode: 'mock', apiBase: '/api/v1', useCookies: false, pollMs: null, mockLatency: [120, 320], mockPersist: true, demoLogins: false }, window.BOARD_CONFIG || {});
   const isMock = cfg.mode === 'mock';
-  const TOKEN_KEY = 'board.token', MOCK_KEY = 'board.mock.v3';
+  const TOKEN_KEY = 'board.token', MOCK_KEY = 'board.mock.v3', AUTHED_KEY = 'board.authed';
+  /* With cookies (the real backend) the session lives in an HttpOnly cookie that scripts cannot read.
+     We only keep a "probably logged in" hint here, so the page knows to ask the server who you are. */
+  const cookieMode = !isMock && cfg.useCookies;
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} }
   };
-  let token = store.get(TOKEN_KEY), onUnauth = () => {}, mock = null, saveT = null;
+  let token = cookieMode ? null : store.get(TOKEN_KEY), authed = cookieMode ? store.get(AUTHED_KEY) === '1' : !!token, onUnauth = () => {}, mock = null, saveT = null;
+  if (cookieMode) store.set(TOKEN_KEY, null); // never keep an old bearer token around
 
   if (isMock) {
     if (/[?&]resetmock\b/.test(location.search)) store.set(MOCK_KEY, null);
@@ -35,7 +39,7 @@ const API = (() => {
 
   function fail(status, body) {
     const e = (body && body.error) || {};
-    if (status === 401 && token) { token = null; store.set(TOKEN_KEY, null); onUnauth(); }
+    if (status === 401 && authed && !(body && body.error && body.error.code === 'invalid_credentials')) { setAuthed(null); onUnauth(); }
     throw new ApiError(status, e.code || 'error', e.message || 'Something went wrong. Try again.', e.fields);
   }
 
@@ -71,13 +75,19 @@ const API = (() => {
 
   const get = (p, query, o) => request('GET', p, Object.assign({ query }, o));
   const post = (p, body, query, o) => request('POST', p, Object.assign({ body: body || {}, query }, o));
-  const setToken = t => { token = t; store.set(TOKEN_KEY, t); };
+  /* t: the bearer token (demo / token mode), true (cookie mode), or null (logged out). */
+  const setAuthed = t => {
+    authed = !!t;
+    if (cookieMode) store.set(AUTHED_KEY, authed ? '1' : null);
+    else { token = typeof t === 'string' ? t : null; store.set(TOKEN_KEY, token); }
+  };
+  const loggedIn = r => { setAuthed(cookieMode ? true : r.token); return r.user; };
 
   return {
     isMock, cfg,
     pollMs: cfg.pollMs || (isMock ? 1500 : 4000),
     onUnauthenticated(fn) { onUnauth = fn; },
-    hasToken: () => !!token,
+    hasToken: () => authed,
     resetMock() { if (mock) { mock.reset(); store.set(MOCK_KEY, null); } },
 
     meta: () => get('/meta'),
@@ -86,9 +96,15 @@ const API = (() => {
     promoted: params => get('/promoted', params),
     areas: async () => (await get('/areas')).items,
 
-    async signup(b) { const r = await post('/auth/signup', b); setToken(r.token); return r.user; },
-    async login(b) { const r = await post('/auth/login', b); setToken(r.token); return r.user; },
-    async logout() { try { await post('/auth/logout'); } catch (_) {} setToken(null); },
+    /* Returns { pending: true, email } when the server wants the email confirmed first (the real backend),
+       or { user } when the account is ready straight away (demo mode). */
+    async signup(b) { const r = await post('/auth/signup', b); if (r && r.user) return { user: loggedIn(r) }; return { pending: true, email: (r && r.email) || b.email }; },
+    async login(b) { return loggedIn(await post('/auth/login', b)); },
+    async logout() { try { await post('/auth/logout'); } catch (_) {} setAuthed(null); },
+    async verifyEmail(t) { return loggedIn(await post('/auth/verify', { token: t })); },
+    resendVerification: email => post('/auth/resend-verification', { email }),
+    forgotPassword: email => post('/auth/forgot', { email }),
+    async resetPassword(t, password) { return loggedIn(await post('/auth/reset', { token: t, password })); },
     async me() { const r = await get('/auth/me'); return r.user; },
 
     listings: (params, o) => get('/listings', params, o),

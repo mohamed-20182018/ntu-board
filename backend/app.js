@@ -1,0 +1,639 @@
+/* The Board API (docs/API.md). One handler for every /api/v1/* request.
+ *
+ * Rules that hold for every route:
+ * - Who you are comes only from the session cookie, checked here on the server on every request.
+ * - Every permission (is this your listing, your conversation, your late fee) is checked here, never in the browser.
+ * - Every query uses $1, $2 parameters.
+ * - Errors return { error: { code, message } } and never a stack trace.
+ */
+const db = require('./db');
+const { HttpError, bad, need, str, id, token, sha256, EMAIL_RE, CATS, AREAS, km, coord, int, iso } = require('./util');
+const { jsonBody, fileBody, checkOrigin, clientIp, send } = require('./http');
+const sec = require('./security');
+const { emails } = require('./email');
+const storage = require('./storage');
+
+/* Work that should finish after the reply has gone (sending email), so how long a reply takes
+   never shows whether an email address has an account. On Vercel, waitUntil keeps the function alive for it. */
+function later(promise) {
+  const p = Promise.resolve(promise).catch(e => console.error('[later]', e && e.message));
+  if (process.env.VERCEL) { try { require('@vercel/functions').waitUntil(p); } catch (_) {} }
+  return p;
+}
+
+const round1 = x => (x == null ? null : Math.round(x * 10) / 10);
+const n = x => (x == null ? null : Number(x));
+const byNewest = (a, b) => String(b || '').localeCompare(String(a || ''));
+
+/* ---------------- users ---------------- */
+async function avatarUrl(uploadId) {
+  if (!uploadId) return null;
+  const r = await db.one('select url from uploads where id = $1', [uploadId]);
+  return r ? r.url : null;
+}
+async function pubUser(u, self) {
+  const out = { id: u.id, name: u.name, type: u.type, avatar: await avatarUrl(u.avatar_id), bio: u.bio || '', createdAt: iso(u.created_at) };
+  if (self) out.email = u.email; // an email address is only ever shown to its owner
+  return out;
+}
+async function userStats(uid) {
+  const r = await db.one(`select
+      (select count(*)::int from appointments where user_id = $1) as appointments,
+      (select count(*)::int from reviews where user_id = $1) as reviews,
+      (select count(*)::int from late_fees where user_id = $1) as late_fees,
+      (select count(*)::int from late_fees where user_id = $1 and status = 'unpaid') as defaults`, [uid]);
+  return { appointments: r.appointments, reviews: r.reviews, lateFees: r.late_fees, lateFeeDefaults: r.defaults };
+}
+const feeView = f => ({ id: f.id, listingId: f.listing_id, listingName: f.listing_name || 'Business', amount: Number(f.amount), minutes: f.minutes, status: f.status, createdAt: iso(f.created_at) });
+const FEE_SEL = 'select f.*, l.name as listing_name from late_fees f join listings l on l.id = f.listing_id';
+
+async function profile(u, self) {
+  const out = { user: await pubUser(u, self), stats: await userStats(u.id) };
+  if (self) out.lateFees = (await db.q(FEE_SEL + ' where f.user_id = $1 order by f.created_at desc', [u.id])).map(feeView);
+  if (u.type === 'business') out.listings = await summaries(await db.q(LSEL + " where l.owner_id = $1 and l.status = 'live' order by l.created_at desc", [u.id]));
+  return out;
+}
+
+/* ---------------- listings ---------------- */
+const LSEL = `select l.*, ua.url as avatar_url, ub.url as banner_url,
+    coalesce((select json_agg(u.url order by p.ord) from jsonb_array_elements_text(l.photo_ids) with ordinality as p(pid, ord)
+              join uploads u on u.id = p.pid), '[]'::json) as photo_urls,
+    rs.cnt as review_count, rs.avg as review_avg
+  from listings l
+  left join uploads ua on ua.id = l.avatar_id
+  left join uploads ub on ub.id = l.banner_id
+  left join lateral (select count(*)::int as cnt, avg(rating)::float8 as avg from reviews r where r.listing_id = l.id) rs on true`;
+
+function fromPrice(l) {
+  const v = [].concat(...(l.menu || []).filter(g => g.group !== 'Add-ons').map(g => (g.items || []).map(i => { const m = String(i.price).match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }))).filter(x => !isNaN(x));
+  return v.length ? Math.min(...v) : null;
+}
+function summary(l) {
+  const from = l.kind === 'services' ? fromPrice(l) : null;
+  return { id: l.id, kind: l.kind, area: l.area || null, name: l.name, cat: l.cat, sub: l.sub || null, desc: l.descr, meta: l.meta || [], contact: l.contact,
+    avatar: l.avatar_url || null, banner: l.banner_url || null, photos: l.photo_urls || [],
+    from: from == null ? null : 'From £' + from, rating: round1(n(l.review_avg)), reviewCount: l.review_count || 0,
+    status: l.status, example: !!l.example, promoted: !!l.promoted };
+}
+async function summaries(rows) { return rows.map(summary); }
+
+/* Average seconds a business took to answer a student, per listing. Counts from the first message in a run of
+   student messages to the business's next reply. Listings with no answered messages are left out. */
+async function respTimes(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const rows = await db.q(`with m as (
+      select t.listing_id, m.thread_id, m.sender, m.created_at, m.seq,
+             lag(m.sender) over (partition by m.thread_id order by m.seq) as prev
+      from messages m join threads t on t.id = m.thread_id
+      where m.sender <> 'system' and t.listing_id = any($1::text[]))
+    select listing_id, avg(extract(epoch from (
+        (select min(b.created_at) from messages b where b.thread_id = m.thread_id and b.sender = 'business' and b.seq > m.seq) - m.created_at)))::float8 as secs
+    from m where sender = 'client' and prev is distinct from 'client'
+    group by listing_id`, [ids]);
+  rows.forEach(r => { if (r.secs != null) out.set(r.listing_id, Math.round(r.secs)); });
+  return out;
+}
+async function respTime(listingId) { return (await respTimes([listingId])).get(listingId) ?? null; }
+
+async function getListing(lid, user) {
+  const l = await db.one(LSEL + ' where l.id = $1', [str(lid, 80)]);
+  /* Removed listings are gone for everyone; pending ones only for their owner. */
+  need(l && (l.status === 'live' || (l.status === 'pending' && user && l.owner_id === user.id)), 404, 'not_found', 'That listing does not exist.');
+  return l;
+}
+async function detail(l) {
+  return Object.assign(summary(l), { menu: l.menu || [], policy: l.policy || null, sections: l.sections || [], ownerId: l.owner_id, avgResponseSeconds: await respTime(l.id) });
+}
+const liveServices = () => db.q(LSEL + " where l.kind = 'services' and l.status = 'live' order by l.created_at desc");
+const distTo = (here, l) => (here && AREAS[l.area] ? km(here, AREAS[l.area]) : null);
+
+async function recommended(q) {
+  const loc = coord(q), here = loc || AREAS[q.area] || null;
+  const basis = loc ? 'location' : here ? 'area' : 'rating';
+  const limit = int(q.limit, 6, 1, 24);
+  const items = (await liveServices()).map(l => {
+    const avg = n(l.review_avg), cnt = l.review_count || 0, prior = 4, w = 3;
+    const rating = avg == null ? prior : (avg * cnt + prior * w) / (cnt + w);
+    const d = distTo(here, l);
+    return { l, d, score: rating + 0.25 * Math.log1p(cnt) - (here ? (d == null ? 0.35 : Math.min(d, 8) * 0.12) : 0) };
+  }).sort((a, b) => b.score - a.score).slice(0, limit)
+    .map(x => Object.assign(summary(x.l), { distanceKm: round1(x.d) }));
+  return { basis, items };
+}
+async function promoted(q) {
+  const here = coord(q), limit = int(q.limit, 5, 1, 10);
+  const category = str(q.category, 40), sub = str(q.sub, 40);
+  const match = l => (!category || l.cat === category) && (!sub || l.sub === sub);
+  const items = (await liveServices()).filter(l => l.promoted && (q.fill === 'true' || match(l)))
+    .map(l => ({ l, m: match(l) ? 1 : 0, d: distTo(here, l), r: n(l.review_avg) || 0 }))
+    .sort((a, b) => (b.m - a.m) || (here ? ((a.d == null ? 1e9 : a.d) - (b.d == null ? 1e9 : b.d)) : (b.r - a.r)))
+    .slice(0, limit).map(x => Object.assign(summary(x.l), { distanceKm: round1(x.d) }));
+  return { items };
+}
+async function top() {
+  const items = (await liveServices()).sort((a, b) => (n(b.review_avg) || 0) - (n(a.review_avg) || 0) || (b.review_count - a.review_count))
+    .slice(0, 8).map(l => ({ id: l.id, name: l.name }));
+  return { items };
+}
+async function list(q) {
+  if (q.kind === 'official') return { items: [], total: 0, facets: { subs: {} } };
+  need(CATS[q.kind], 400, 'validation_failed', 'kind must be services or socs.');
+  const term = str(q.q, 100).toLowerCase(), limit = int(q.limit, 24, 1, 100), offset = int(q.offset, 0, 0, 100000);
+  const category = str(q.category, 40), sub = str(q.sub, 40), minRating = Math.max(0, Math.min(5, Number(q.minRating) || 0));
+  const rows = await db.q(LSEL + " where l.kind = $1 and l.status = 'live' and ($2 = '' or l.cat = $2) order by l.created_at desc", [q.kind, category]);
+  const hay = l => [l.name, l.cat, l.sub || '', l.descr, ...(l.meta || []), ...[].concat(...(l.menu || []).map(g => [g.group || '', ...(g.items || []).map(i => i.name)]))].join(' ').toLowerCase();
+  const base = rows.filter(l => (!term || hay(l).includes(term)) && (!minRating || (n(l.review_avg) || 0) >= minRating));
+  const subs = {}; base.forEach(l => { if (l.sub) subs[l.sub] = (subs[l.sub] || 0) + 1; });
+  let out = base.filter(l => !sub || l.sub === sub);
+  const here = coord(q);
+  const dist = l => distTo(here, l);
+  let resp = null;
+  if (q.sort === 'reply') resp = await respTimes(out.map(l => l.id));
+  const price = l => { const f = fromPrice(l); return f == null ? Infinity : f; };
+  const rate = l => n(l.review_avg) || 0, cnt = l => l.review_count || 0, reply = l => (resp && resp.has(l.id) ? resp.get(l.id) : Infinity);
+  const sorts = { near: (a, b) => (dist(a) ?? 1e9) - (dist(b) ?? 1e9), top: (a, b) => rate(b) - rate(a) || cnt(b) - cnt(a), price: (a, b) => price(a) - price(b), reviews: (a, b) => cnt(b) - cnt(a), reply: (a, b) => reply(a) - reply(b) };
+  if (sorts[q.sort]) out = out.slice().sort(sorts[q.sort]);
+  return { items: out.slice(offset, offset + limit).map(l => Object.assign(summary(l), { distanceKm: round1(dist(l)) })), total: out.length, facets: { subs } };
+}
+
+async function ownedUploads(ids, userId) {
+  const want = [...new Set(ids.filter(Boolean))];
+  if (!want.length) return true;
+  const rows = await db.q('select id from uploads where id = any($1::text[]) and owner_id = $2', [want, userId]);
+  return rows.length === want.length;
+}
+
+async function createListing(user, b) {
+  need(user.type === 'business', 403, 'forbidden', 'Listing is for business accounts. Switch your account to a business account first.');
+  const kind = b.kind;
+  need(typeof kind === 'string' && CATS[kind], 400, 'validation_failed', 'Choose what you are registering.');
+  await sec.limit('listing:' + user.id, 10, 86400, 'You have added a lot of listings today. Try again tomorrow.');
+  const name = str(b.name, 80), cat = str(b.cat, 40), desc = str(b.desc, 200), contact = str(b.contact, 120);
+  const miss = [!name && 'a name', !cat && 'a category', !desc && 'a short description', !contact && 'a way to contact you'].filter(Boolean);
+  if (miss.length) throw bad('Add ' + miss.join(', ') + ' to continue.');
+  if (!CATS[kind].includes(cat)) throw bad('That category is not available.');
+  const meta = (Array.isArray(b.meta) ? b.meta : []).map(x => str(x, 60)).filter(Boolean).slice(0, 6);
+  const menu = (Array.isArray(b.menu) ? b.menu : []).slice(0, 6).map(g => ({
+    group: g && g.group ? str(g.group, 40) || null : null,
+    items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 30).map(i => ({ name: str(i && i.name, 80), price: str(i && i.price, 30) })).filter(i => i.name)
+  })).filter(g => g.items.length);
+  const photoIds = (Array.isArray(b.photoIds) ? b.photoIds : []).map(x => str(x, 60)).filter(Boolean).slice(0, 4);
+  const avatarId = str(b.avatarId, 60) || null, bannerId = str(b.bannerId, 60) || null;
+  if (!(await ownedUploads([...photoIds, avatarId, bannerId], user.id))) throw bad('One of your pictures is missing. Upload it again.');
+  const area = str(b.area, 40);
+  if (kind === 'services' && !Object.prototype.hasOwnProperty.call(AREAS, area)) throw bad('Choose your area, or Online.');
+  const status = ['1', 'on', 'true'].includes(String(process.env.LISTING_APPROVAL || '').toLowerCase()) ? 'pending' : 'live';
+  const lid = id('lst');
+  await db.q(`insert into listings (id, kind, owner_id, status, name, cat, sub, area, descr, meta, contact, menu, policy, avatar_id, banner_id, photo_ids)
+              values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14, $15, $16::jsonb)`,
+    [lid, kind, user.id, status, name, cat, kind === 'services' ? str(b.sub, 40) || null : null, kind === 'services' ? area : null, desc,
+      JSON.stringify(meta), contact, JSON.stringify(menu), str(b.policy, 400) || null, avatarId, bannerId, JSON.stringify(photoIds)]);
+  return { status: 201, body: { listing: await detail(await db.one(LSEL + ' where l.id = $1', [lid])) } };
+}
+
+/* ---------------- uploads ---------------- */
+async function upload(user, req) {
+  await sec.limit('upload:' + user.id, 30, 3600, 'Too many uploads. Wait a bit and try again.');
+  const { fields, file } = await fileBody(req);
+  const purpose = ['avatar', 'banner', 'photo'].includes(fields.purpose) ? fields.purpose : 'photo';
+  need(file && file.length, 400, 'validation_failed', 'Choose a picture to upload.');
+  const data = await storage.processImage(file, purpose);
+  const uid = id('up');
+  const url = await storage.store(uid, data);
+  await db.q('insert into uploads (id, owner_id, purpose, url, bytes) values ($1, $2, $3, $4, $5)', [uid, user.id, purpose, url, data.length]);
+  return { status: 201, body: { id: uid, url } };
+}
+
+/* ---------------- reviews ---------------- */
+async function viewer(l, user) {
+  if (!user) return { canReview: false, reason: 'login' };
+  if (await db.one('select 1 from reviews where listing_id = $1 and user_id = $2', [l.id, user.id])) return { canReview: false, reason: 'already_reviewed' };
+  if (!(await db.one('select 1 from appointments where user_id = $1 and listing_id = $2', [user.id, l.id]))) return { canReview: false, reason: 'no_appointment' };
+  return { canReview: true, reason: null };
+}
+const reviewView = (r, user) => ({ id: r.id, rating: r.rating, text: r.text, author: r.author, createdAt: iso(r.created_at), mine: !!user && r.user_id === user.id, verified: !!r.verified, example: !!r.example });
+async function reviews(l, user) {
+  const rs = await db.q('select * from reviews where listing_id = $1 order by created_at desc', [l.id]);
+  const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 }; rs.forEach(r => counts[r.rating]++);
+  const avg = rs.length ? rs.reduce((a, r) => a + r.rating, 0) / rs.length : null;
+  return { items: rs.map(r => reviewView(r, user)), summary: { avg: round1(avg), count: rs.length, counts }, viewer: await viewer(l, user) };
+}
+async function postReview(l, user, b) {
+  const v = await viewer(l, user);
+  if (!v.canReview) {
+    if (v.reason === 'already_reviewed') throw new HttpError(409, 'conflict', 'You have already reviewed this business.');
+    throw new HttpError(403, 'not_eligible', 'You can review once your appointment has been marked complete.');
+  }
+  const rating = parseInt(b.rating, 10), text = str(b.text, 300), okRating = rating >= 1 && rating <= 5;
+  if (!okRating || !text) throw bad('Add ' + [!okRating && 'a rating', !text && 'a few words'].filter(Boolean).join(', ') + ' to post.');
+  const r = await db.one(`insert into reviews (id, listing_id, user_id, author, rating, text) values ($1, $2, $3, $4, $5, $6)
+                          on conflict (listing_id, user_id) do nothing returning *`, [id('r'), l.id, user.id, user.name, rating, text]);
+  need(r, 409, 'conflict', 'You have already reviewed this business.');
+  return { status: 201, body: { review: reviewView(r, user) } };
+}
+
+/* ---------------- messages ---------------- */
+const THREAD_SEL = `select t.*, l.name as l_name, l.cat as l_cat, l.sub as l_sub, l.owner_id as l_owner, ua.url as l_avatar,
+    rs.cnt as l_count, rs.avg as l_avg, c.name as c_name, uc.url as c_avatar,
+    (select count(*)::int from late_fees f where f.user_id = t.client_id and f.status = 'unpaid') as c_defaults,
+    exists (select 1 from appointments a where a.user_id = t.client_id and a.listing_id = t.listing_id) as appt,
+    lm.id as lm_id, lm.sender as lm_sender, lm.text as lm_text, lm.created_at as lm_at,
+    (select max(m2.created_at) from messages m2 where m2.thread_id = t.id) as last_at
+  from threads t
+  join listings l on l.id = t.listing_id
+  left join uploads ua on ua.id = l.avatar_id
+  join users c on c.id = t.client_id
+  left join uploads uc on uc.id = c.avatar_id
+  left join lateral (select count(*)::int as cnt, avg(rating)::float8 as avg from reviews r where r.listing_id = l.id) rs on true
+  left join lateral (select * from messages m where m.thread_id = t.id order by (m.sender <> 'system') desc, m.seq desc limit 1) lm on true`;
+
+async function threadViews(rows, role) {
+  if (!rows.length) return [];
+  const resp = await respTimes([...new Set(rows.map(t => t.listing_id))]);
+  const fees = await db.q(FEE_SEL + ' where f.thread_id = any($1::text[]) order by f.created_at', [rows.map(t => t.id)]);
+  return rows.map(t => ({
+    id: t.id, listingId: t.listing_id, listingName: t.l_name, listingCat: t.l_cat, listingSub: t.l_sub || null, listingAvatar: t.l_avatar || null,
+    listingRating: round1(n(t.l_avg)), listingReviewCount: t.l_count || 0, avgResponseSeconds: resp.get(t.listing_id) ?? null,
+    clientId: t.client_id, clientName: t.c_name, clientAvatar: t.c_avatar || null, clientLateFeeDefaults: t.c_defaults,
+    lastMessage: t.lm_id ? { id: t.lm_id, from: t.lm_sender, text: t.lm_text, createdAt: iso(t.lm_at) } : null,
+    unread: role === 'business' ? t.unread_business : t.unread_client,
+    lateFees: fees.filter(f => f.thread_id === t.id).map(feeView),
+    appointmentCompleted: !!t.completed || !!t.appt
+  })).sort((a, b) => byNewest((a.lastMessage || {}).createdAt, (b.lastMessage || {}).createdAt));
+}
+async function threadView(tid, role) { return (await threadViews(await db.q(THREAD_SEL + ' where t.id = $1', [tid]), role))[0]; }
+
+/* Loads a conversation and works out whether the user is the student (client) or the business in it.
+   Anyone else gets 404, so ids of other people's conversations reveal nothing. */
+async function myThread(tid, user) {
+  const t = await db.one('select t.*, l.owner_id, l.name as listing_name from threads t join listings l on l.id = t.listing_id where t.id = $1', [str(tid, 80)]);
+  const isClient = t && t.client_id === user.id, owns = t && t.owner_id === user.id;
+  need(isClient || owns, 404, 'not_found', 'That conversation does not exist.');
+  return { t, role: owns ? 'business' : 'client' };
+}
+const msgView = m => ({ id: m.id, threadId: m.thread_id, from: m.sender, type: m.sender === 'system' ? 'system' : 'text', text: m.text, createdAt: iso(m.created_at), auto: false, lateFeeId: m.late_fee_id || undefined });
+async function addMsg(tid, sender, text, lateFeeId) {
+  return db.one('insert into messages (id, thread_id, sender, text, late_fee_id) values ($1, $2, $3, $4, $5) returning *', [id('m'), tid, sender, text, lateFeeId || null]);
+}
+const bumpUnread = (tid, role) => db.q(role === 'business'
+  ? 'update threads set unread_business = unread_business + 1 where id = $1'
+  : 'update threads set unread_client = unread_client + 1 where id = $1', [tid]);
+async function msgs(tid, after) {
+  if (after) {
+    const a = await db.one('select seq from messages where id = $1 and thread_id = $2', [str(after, 80), tid]);
+    if (a) return (await db.q('select * from messages where thread_id = $1 and seq > $2 order by seq', [tid, a.seq])).map(msgView);
+  }
+  return (await db.q('select * from messages where thread_id = $1 order by seq', [tid])).map(msgView);
+}
+
+async function openThread(user, b) {
+  const l = await getListing(b.listingId, user);
+  need(l.kind === 'services', 400, 'validation_failed', 'You can only message businesses.');
+  need(l.owner_id, 400, 'validation_failed', 'This is an example listing, so it cannot take messages.');
+  need(l.owner_id !== user.id, 400, 'validation_failed', 'That is your own listing.');
+  const text = str(b.text, 500);
+  if (text) await sec.limit('msg:' + user.id, 30, 60, 'You are sending messages very fast. Wait a moment.');
+  let t = await db.one('insert into threads (id, listing_id, client_id) values ($1, $2, $3) on conflict (listing_id, client_id) do nothing returning *', [id('th'), l.id, user.id]);
+  const created = !!t;
+  if (!t) t = await db.one('select * from threads where listing_id = $1 and client_id = $2', [l.id, user.id]);
+  if (text) { await addMsg(t.id, 'client', text); await bumpUnread(t.id, 'business'); }
+  return { status: created ? 201 : 200, body: { thread: await threadView(t.id, 'client') } };
+}
+
+async function dashboard(user) {
+  if (user.type !== 'business') {
+    const ts = await db.q(THREAD_SEL + ' where t.client_id = $1', [user.id]);
+    const appts = await db.q(`select a.*, l.name, l.cat, u.url as avatar from appointments a join listings l on l.id = a.listing_id
+                              left join uploads u on u.id = l.avatar_id where a.user_id = $1 order by a.created_at desc`, [user.id]);
+    const mine = await db.q('select r.*, l.name as listing_name from reviews r join listings l on l.id = r.listing_id where r.user_id = $1 order by r.created_at desc', [user.id]);
+    const reviewed = new Set(mine.map(r => r.listing_id));
+    return { role: 'student',
+      stats: { conversations: ts.length, unread: ts.reduce((s, t) => s + t.unread_client, 0), appointments: appts.length, reviews: mine.length },
+      toReview: appts.filter(a => !reviewed.has(a.listing_id)).map(a => ({ listingId: a.listing_id, name: a.name, cat: a.cat, avatar: a.avatar || null, at: iso(a.created_at) })),
+      threads: (await threadViews(ts, 'client')).slice(0, 6),
+      reviews: mine.map(r => ({ id: r.id, listingId: r.listing_id, listingName: r.listing_name, rating: r.rating, text: r.text, createdAt: iso(r.created_at) })) };
+  }
+  const ls = await db.q(LSEL + ' where l.owner_id = $1 order by l.created_at desc', [user.id]);
+  const ids = ls.map(l => l.id);
+  const resp = await respTimes(ids);
+  const ts = await db.q(THREAD_SEL + ' where l.owner_id = $1', [user.id]);
+  const revs = await db.q('select r.*, l.name as listing_name from reviews r join listings l on l.id = r.listing_id where l.owner_id = $1 order by r.created_at desc', [user.id]);
+  const appts = await db.one('select count(*)::int as c from appointments a join listings l on l.id = a.listing_id where l.owner_id = $1', [user.id]);
+  const gaps = [...resp.values()];
+  const tv = await threadViews(ts, 'business');
+  return { role: 'business',
+    stats: { rating: revs.length ? round1(revs.reduce((a, r) => a + r.rating, 0) / revs.length) : null, reviewCount: revs.length,
+      avgResponseSeconds: gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
+      unread: ts.reduce((s, t) => s + t.unread_business, 0), openChats: ts.length, appointments: appts.c },
+    needsReply: tv.filter(t => t.unread > 0 || (t.lastMessage && t.lastMessage.from === 'client')).slice(0, 8),
+    listings: ls.map(l => Object.assign(summary(l), { avgResponseSeconds: resp.get(l.id) ?? null })),
+    reviews: revs.slice(0, 5).map(r => ({ id: r.id, listingId: r.listing_id, listingName: r.listing_name, rating: r.rating, text: r.text, author: r.author, createdAt: iso(r.created_at) })) };
+}
+
+/* ---------------- auth ---------------- */
+const VERIFY_MIN = 24 * 60, RESET_MIN = 30;
+/* A new one-time link. Only the hash of the link is stored.
+   Reset links: a new one cancels the older ones.
+   Sign-up links: each one carries the password hash from the sign-up that sent it, and opening it sets that password.
+   So if someone signs up with an address they don't own, the real owner signing up afterwards and opening their own
+   link ends up with their own password, never the other person's. */
+async function issueToken(userId, purpose, minutes, data) {
+  if (purpose !== 'verify') await db.q('update auth_tokens set used_at = now() where user_id = $1 and purpose = $2 and used_at is null', [userId, purpose]);
+  const t = token();
+  await db.q('insert into auth_tokens (token_hash, user_id, purpose, expires_at, data) values ($1, $2, $3, now() + make_interval(mins => $4), $5)', [sha256(t), userId, purpose, minutes, data || null]);
+  return t;
+}
+/* Uses up a link. Returns { user_id, data }, or null if the link is wrong, used or expired. Works only once, even if clicked twice at the same moment. */
+async function useToken(raw, purpose) {
+  if (typeof raw !== 'string' || raw.length < 20 || raw.length > 100) return null;
+  return db.one(`update auth_tokens set used_at = now()
+    where token_hash = $1 and purpose = $2 and used_at is null and expires_at > now() returning user_id, data`, [sha256(raw), purpose]);
+}
+const cleanEmail = v => str(v, 254).toLowerCase();
+/* Rate limit that never reveals itself: used where a 429 would hint that an address exists. Returns false when over. */
+async function quietLimit(key, max, windowSec) { try { await sec.limit(key, max, windowSec); return true; } catch (_) { return false; } }
+
+async function sendVerify(u, pwHash) {
+  if (!(await quietLimit('verify-mail:' + u.id, 3, 3600))) return;
+  const t = await issueToken(u.id, 'verify', VERIFY_MIN, pwHash || u.password_hash);
+  later(emails.verify(u.email, u.name, t));
+}
+
+async function signup(req, b) {
+  const ip = clientIp(req);
+  await sec.limit('signup-ip:' + ip, 10, 3600, 'Too many sign-ups from this connection. Try again later.');
+  const name = str(b.name, 40), email = cleanEmail(b.email), pw = typeof b.password === 'string' ? b.password : '';
+  const miss = [];
+  if (!name) miss.push('your name');
+  if (!EMAIL_RE.test(email)) miss.push('a valid email address');
+  const pwErr = sec.validPassword(pw);
+  if (miss.length) throw bad('Add ' + miss.join(', ') + '.');
+  if (pwErr) throw bad(pwErr);
+  const type = b.type === 'business' ? 'business' : 'student';
+  const hash = await sec.hashPassword(pw); // always hash, so both paths take the same time
+  const uid = id('u');
+  const created = await db.one(`insert into users (id, email, name, type, password_hash) values ($1, $2, $3, $4, $5)
+                                on conflict (email) do nothing returning *`, [uid, email, name, type, hash]);
+  if (created) await sendVerify(created);
+  else {
+    const existing = await db.one('select * from users where email = $1', [email]);
+    if (existing && !existing.email_verified_at) await sendVerify(existing, hash);
+    else if (existing && await quietLimit('exists-mail:' + existing.id, 2, 3600)) later(emails.alreadyRegistered(existing.email, existing.name));
+  }
+  /* Same answer whether or not the email already had an account, so sign-up can't be used to find out who is registered. */
+  return { status: 202, body: { pending: true, email } };
+}
+
+async function login(req, b) {
+  const email = cleanEmail(b.email), pw = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
+  await sec.limit('login-ip:' + clientIp(req), 30, 900, 'Too many login attempts. Wait 15 minutes and try again.');
+  await sec.limit('login-email:' + email, 8, 900, 'Too many login attempts. Wait 15 minutes and try again.');
+  const u = email ? await db.one('select * from users where email = $1', [email]) : null;
+  const ok = await sec.checkPassword(u && u.password_hash, pw);
+  if (!u || !ok) throw new HttpError(401, 'invalid_credentials', 'Email or password is wrong.');
+  if (!u.email_verified_at) {
+    await sendVerify(u);
+    throw new HttpError(403, 'email_unverified', 'Confirm your email first. We’ve sent you a new link. Check your inbox and spam folder.');
+  }
+  await sec.endSession(req); // drop any session this browser already had, then start a fresh one
+  const cookie = await sec.createSession(u.id);
+  return { body: { user: await pubUser(u, true) }, headers: { 'Set-Cookie': cookie } };
+}
+
+async function verify(req, b) {
+  await sec.limit('verify-ip:' + clientIp(req), 30, 3600);
+  const tk = await useToken(b.token, 'verify');
+  need(tk, 400, 'invalid_token', 'This link has expired or has already been used. Log in and we’ll send you a new one.');
+  const was = await db.one('select email_verified_at from users where id = $1', [tk.user_id]);
+  need(was, 400, 'invalid_token', 'This link has expired or has already been used. Log in and we’ll send you a new one.');
+  let u;
+  if (was.email_verified_at) u = await db.one('select * from users where id = $1', [tk.user_id]); // already confirmed: just log in
+  else {
+    u = await db.one('update users set email_verified_at = now(), password_hash = coalesce($2, password_hash) where id = $1 returning *', [tk.user_id, tk.data]);
+    await sec.endAllSessions(u.id);
+    await db.q("update auth_tokens set used_at = now() where user_id = $1 and purpose = 'verify' and used_at is null", [u.id]);
+  }
+  await sec.endSession(req); // drop any session this browser already had, then start a fresh one
+  const cookie = await sec.createSession(u.id);
+  return { body: { user: await pubUser(u, true) }, headers: { 'Set-Cookie': cookie } };
+}
+
+async function resendVerification(req, b) {
+  await sec.limit('resend-ip:' + clientIp(req), 10, 3600);
+  const email = cleanEmail(b.email);
+  if (EMAIL_RE.test(email)) {
+    const u = await db.one('select * from users where email = $1', [email]);
+    if (u && !u.email_verified_at) await sendVerify(u);
+  }
+  return { status: 204 };
+}
+
+async function forgot(req, b) {
+  await sec.limit('forgot-ip:' + clientIp(req), 10, 3600, 'Too many requests. Try again later.');
+  const email = cleanEmail(b.email);
+  need(EMAIL_RE.test(email), 400, 'validation_failed', 'Enter the email address you signed up with.');
+  const u = await db.one('select * from users where email = $1', [email]);
+  if (u && await quietLimit('reset-mail:' + u.id, 3, 3600)) {
+    const t = await issueToken(u.id, 'reset', RESET_MIN);
+    later(emails.reset(u.email, u.name, t));
+  }
+  return { status: 204 }; // the same answer whether or not the address has an account
+}
+
+async function reset(req, b) {
+  await sec.limit('reset-ip:' + clientIp(req), 20, 3600);
+  const pw = typeof b.password === 'string' ? b.password : '';
+  const pwErr = sec.validPassword(pw);
+  if (pwErr) throw bad(pwErr);
+  const hash = await sec.hashPassword(pw);
+  const tk = await useToken(b.token, 'reset'), uid = tk && tk.user_id;
+  need(uid, 400, 'invalid_token', 'This reset link has expired or has already been used. Ask for a new one.');
+  /* Opening the link proves the person owns the email, so the address counts as confirmed too. */
+  const u = await db.one('update users set password_hash = $2, email_verified_at = coalesce(email_verified_at, now()) where id = $1 returning *', [uid, hash]);
+  await sec.endAllSessions(u.id); // logs out every other device, including anyone who knew the old password
+  await db.q("update auth_tokens set used_at = now() where user_id = $1 and used_at is null", [u.id]);
+  await sec.endSession(req); // drop any session this browser already had, then start a fresh one
+  const cookie = await sec.createSession(u.id);
+  later(emails.passwordChanged(u.email, u.name));
+  return { body: { user: await pubUser(u, true) }, headers: { 'Set-Cookie': cookie } };
+}
+
+/* ---------------- router ---------------- */
+const routes = [];
+const route = (method, pattern, fn, opts) => routes.push(Object.assign({ method, keys: pattern, re: new RegExp('^' + pattern.replace(/:\w+/g, '([^/]+)') + '$'), fn }, opts || {}));
+const auth = user => { need(user, 401, 'unauthenticated', 'Log in to continue.'); return user; };
+
+route('GET', '/meta', async () => {
+  const rows = await db.q("select kind, count(*)::int as c from listings where status = 'live' group by kind");
+  const counts = { services: 0, socs: 0, official: 0 }; rows.forEach(r => { counts[r.kind] = r.c; });
+  return { body: { counts } };
+});
+route('GET', '/top', async () => ({ body: await top() }));
+route('GET', '/recommended', async c => ({ body: await recommended(c.q) }));
+route('GET', '/promoted', async c => ({ body: await promoted(c.q) }));
+route('GET', '/areas', async () => ({ body: { items: Object.keys(AREAS) } }));
+
+route('POST', '/auth/signup', async c => signup(c.req, c.b));
+route('POST', '/auth/login', async c => login(c.req, c.b));
+route('POST', '/auth/verify', async c => verify(c.req, c.b));
+route('POST', '/auth/resend-verification', async c => resendVerification(c.req, c.b));
+route('POST', '/auth/forgot', async c => forgot(c.req, c.b));
+route('POST', '/auth/reset', async c => reset(c.req, c.b));
+route('POST', '/auth/logout', async c => { await sec.endSession(c.req); return { status: 204, headers: { 'Set-Cookie': sec.clearCookie() } }; });
+route('GET', '/auth/me', async c => ({ body: { user: await pubUser(auth(c.user), true) } }));
+route('POST', '/auth/upgrade', async c => {
+  const u = await db.one("update users set type = 'business' where id = $1 returning *", [auth(c.user).id]);
+  return { body: { user: await pubUser(u, true) } };
+});
+
+route('GET', '/listings', async c => ({ body: await list(c.q) }));
+route('POST', '/listings', async c => createListing(auth(c.user), c.b));
+route('GET', '/me/listings', async c => {
+  const ls = await db.q(LSEL + ' where l.owner_id = $1 and l.status <> \'removed\' order by l.created_at desc', [auth(c.user).id]);
+  const resp = await respTimes(ls.map(l => l.id));
+  return { body: { items: ls.map(l => Object.assign(summary(l), { mine: true, avgResponseSeconds: resp.get(l.id) ?? null })) } };
+});
+route('GET', '/me/dashboard', async c => ({ body: await dashboard(auth(c.user)) }));
+route('GET', '/listings/:id', async c => ({ body: { listing: await detail(await getListing(c.p[0], c.user)) } }));
+route('GET', '/listings/:id/reviews', async c => ({ body: await reviews(await getListing(c.p[0], c.user), c.user) }));
+route('POST', '/listings/:id/reviews', async c => { const u = auth(c.user); return postReview(await getListing(c.p[0], u), u, c.b); });
+
+route('POST', '/uploads', async c => upload(auth(c.user), c.req), { upload: true });
+
+route('GET', '/unread', async c => {
+  const u = auth(c.user);
+  const r = await db.one(`select coalesce((select sum(unread_client) from threads where client_id = $1), 0)::int
+                               + coalesce((select sum(t.unread_business) from threads t join listings l on l.id = t.listing_id where l.owner_id = $1), 0)::int as count`, [u.id]);
+  return { body: { count: r.count } };
+});
+route('GET', '/threads', async c => {
+  const u = auth(c.user), as = c.q.as === 'business' ? 'business' : 'client';
+  let rows;
+  if (as === 'business') {
+    need(u.type === 'business', 403, 'forbidden', 'This is only for business accounts.');
+    const lid = str(c.q.listingId, 80);
+    rows = await db.q(THREAD_SEL + " where l.owner_id = $1 and ($2 = '' or t.listing_id = $2)", [u.id, lid]);
+  } else rows = await db.q(THREAD_SEL + ' where t.client_id = $1', [u.id]);
+  return { body: { items: await threadViews(rows, as) } };
+});
+route('POST', '/threads', async c => openThread(auth(c.user), c.b));
+route('GET', '/threads/:id', async c => {
+  const { t, role } = await myThread(c.p[0], auth(c.user));
+  return { body: { thread: await threadView(t.id, role), messages: await msgs(t.id) } };
+});
+route('GET', '/threads/:id/messages', async c => {
+  const { t } = await myThread(c.p[0], auth(c.user));
+  return { body: { items: await msgs(t.id, c.q.after) } };
+});
+route('POST', '/threads/:id/messages', async c => {
+  const u = auth(c.user), { t, role } = await myThread(c.p[0], u), text = str(c.b.text, 500);
+  if (!text) throw bad('Write a message first.');
+  await sec.limit('msg:' + u.id, 30, 60, 'You are sending messages very fast. Wait a moment.');
+  const m = await addMsg(t.id, role === 'business' ? 'business' : 'client', text);
+  await bumpUnread(t.id, role === 'business' ? 'client' : 'business');
+  return { status: 201, body: { message: msgView(m) } };
+});
+route('POST', '/threads/:id/read', async c => {
+  const { t, role } = await myThread(c.p[0], auth(c.user));
+  await db.q(role === 'business' ? 'update threads set unread_business = 0 where id = $1' : 'update threads set unread_client = 0 where id = $1', [t.id]);
+  return { status: 204 };
+});
+route('POST', '/threads/:id/complete', async c => {
+  const { t, role } = await myThread(c.p[0], auth(c.user));
+  need(role === 'business', 403, 'forbidden', 'Only the business can mark an appointment complete.');
+  const added = await db.one('insert into appointments (user_id, listing_id) values ($1, $2) on conflict do nothing returning user_id', [t.client_id, t.listing_id]);
+  if (added) {
+    await db.q('update threads set completed = true where id = $1', [t.id]);
+    await addMsg(t.id, 'system', t.listing_name + ' marked this appointment complete. You can now leave one review.');
+    await bumpUnread(t.id, 'client');
+  }
+  return { body: { thread: await threadView(t.id, 'business') } };
+});
+route('POST', '/threads/:id/report', async c => {
+  const u = auth(c.user), { t } = await myThread(c.p[0], u);
+  await sec.limit('report:' + u.id, 10, 3600);
+  await db.q('insert into reports (id, thread_id, reporter_id, reason) values ($1, $2, $3, $4)', [id('rep'), t.id, u.id, str(c.b.reason, 200)]);
+  return { status: 204 };
+});
+route('POST', '/threads/:id/late-fee', async c => {
+  const { t, role } = await myThread(c.p[0], auth(c.user));
+  need(role === 'business', 403, 'forbidden', 'Only the business can add a late fee.');
+  const amount = Math.round(parseFloat(c.b.amount) * 100) / 100, minutes = int(c.b.minutes, null, 1, 600);
+  if (!(amount > 0 && amount <= 100)) throw bad('Enter a late fee between £1 and £100.');
+  const f = await db.one(`insert into late_fees (id, user_id, listing_id, thread_id, amount, minutes) values ($1, $2, $3, $4, $5, $6) returning *`,
+    [id('lf'), t.client_id, t.listing_id, t.id, amount, minutes]);
+  await addMsg(t.id, 'system', `${t.listing_name} added a late fee of £${amount}${minutes ? ` for arriving ${minutes} minutes late` : ''}. Unpaid late fees show on your profile.`, f.id);
+  await bumpUnread(t.id, 'client');
+  f.listing_name = t.listing_name;
+  return { status: 201, body: { lateFee: feeView(f) } };
+});
+route('POST', '/late-fees/:id', async c => {
+  const u = auth(c.user);
+  const f = await db.one(FEE_SEL + ' where f.id = $1 and l.owner_id = $2', [str(c.p[0], 80), u.id]);
+  need(f, 404, 'not_found', 'That late fee does not exist.');
+  need(['paid', 'waived', 'unpaid'].includes(c.b.status), 400, 'validation_failed', 'Status must be paid, waived or unpaid.');
+  await db.q('update late_fees set status = $2 where id = $1', [f.id, c.b.status]);
+  f.status = c.b.status;
+  return { body: { lateFee: feeView(f) } };
+});
+
+route('GET', '/me/profile', async c => ({ body: await profile(auth(c.user), true) }));
+route('POST', '/me/profile', async c => {
+  const u = auth(c.user), b = c.b;
+  const name = b.name === undefined ? u.name : str(b.name, 40), bio = b.bio === undefined ? u.bio : str(b.bio, 300);
+  if (!name) throw bad('Add your name.');
+  let avatarId = u.avatar_id;
+  if (b.avatarId !== undefined) {
+    avatarId = str(b.avatarId, 60) || null;
+    if (avatarId && !(await ownedUploads([avatarId], u.id))) throw bad('Upload the picture again.');
+  }
+  const nu = await db.one('update users set name = $2, bio = $3, avatar_id = $4 where id = $1 returning *', [u.id, name, bio, avatarId]);
+  return { body: await profile(nu, true) };
+});
+/* Someone else's profile. Businesses' profiles are open to anyone logged in. A student's profile (with their late-fee record)
+   is only shown to themselves and to a business they have messaged. */
+route('GET', '/users/:id', async c => {
+  const me = auth(c.user), uid = str(c.p[0], 80);
+  const u = await db.one('select * from users where id = $1 and email_verified_at is not null', [uid]);
+  let allowed = u && (u.id === me.id || u.type === 'business');
+  if (u && !allowed) allowed = !!(await db.one('select 1 from threads t join listings l on l.id = t.listing_id where t.client_id = $1 and l.owner_id = $2 limit 1', [u.id, me.id]));
+  need(allowed, 404, 'not_found', 'That person does not exist.');
+  return { body: await profile(u, u.id === me.id) };
+});
+
+/* ---------------- entry point ---------------- */
+async function handler(req, res) {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const q = {};
+    for (const [k, v] of url.searchParams) q[k] = v;
+    /* On Vercel the rewrite in vercel.json passes the path as ?__path=; locally the URL is used as is. */
+    let path = url.pathname.startsWith('/api/v1/') || url.pathname === '/api/v1' ? url.pathname.slice('/api/v1'.length) : '/' + String(q.__path || '');
+    delete q.__path;
+    path = '/' + path.split('/').filter(Boolean).join('/');
+
+    checkOrigin(req);
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+    let match = null, p = null, pathExists = false;
+    for (const r of routes) {
+      const m = r.re.exec(path);
+      if (!m) continue;
+      pathExists = true;
+      if (r.method === method) { match = r; p = m.slice(1).map(x => { try { return decodeURIComponent(x); } catch (_) { return ''; } }); break; }
+    }
+    if (!match) throw new HttpError(pathExists ? 405 : 404, pathExists ? 'method_not_allowed' : 'not_found', 'No such endpoint.');
+
+    sec.sweep().catch(() => {});
+    const user = await sec.sessionUser(req);
+    const b = method === 'POST' && !match.upload ? await jsonBody(req) : {};
+    const out = await match.fn({ req, q, p, b, user });
+    send(res, out.status || 200, out.body === undefined ? null : out.body, out.headers);
+  } catch (e) {
+    if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, message: e.message, fields: e.fields } });
+    console.error('[api]', e && e.stack || e);
+    send(res, 500, { error: { code: 'server_error', message: 'Something went wrong on our side. Try again.' } });
+  }
+}
+
+module.exports = { handler };
