@@ -59,6 +59,12 @@ const emails = {
       text: `Hi ${name},\n\nSomeone tried to sign up to the Board with this email, but you already have an account. If it was you, log in, or use "Forgot password?" if you can't remember it:\n${link}\n\nIf it wasn't you, you can ignore this email.`,
       html: layout('You already have an account', `Hi ${esc(name)}, someone tried to sign up with this email, but you already have an account. If it was you, log in, or use "Forgot password?".`, link, 'Log in') });
   },
+  /* To the site owner (ADMIN_EMAIL) when someone reports a conversation or adds a listing that needs approval. */
+  admin: (subject, lines) => process.env.ADMIN_EMAIL ? send({ to: process.env.ADMIN_EMAIL, subject: '[the Board] ' + subject,
+    text: lines.join('\n'), html: layout(subject, lines.map(esc).join('<br>')) }) : Promise.resolve(false),
+  accountDeleted: (to, name) => send({ to, subject: 'Your account on the Board was deleted',
+    text: `Hi ${name},\n\nYour account on the Board and everything in it has been deleted, as you asked. If this wasn't you, contact us straight away.`,
+    html: layout('Your account was deleted', `Hi ${esc(name)}, your account on the Board and everything in it has been deleted, as you asked. If this wasn't you, contact us straight away.`) }),
   passwordChanged: (to, name) => send({ to, subject: 'Your password on the Board was changed',
     text: `Hi ${name},\n\nYour password on the Board was just changed and you were logged out everywhere else. If this wasn't you, reset your password straight away and contact us.`,
     html: layout('Your password was changed', `Hi ${esc(name)}, your password was just changed and you were logged out everywhere else. If this wasn't you, reset your password straight away.`) })

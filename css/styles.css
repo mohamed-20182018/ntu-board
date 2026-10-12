@@ -1,3 +1,10 @@
+/* Fonts are hosted on the site itself (no request to Google), both under the SIL Open Font License (see fonts/). */
+@font-face{font-family:"Unbounded";font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/unbounded-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Unbounded";font-style:normal;font-weight:900;font-display:swap;src:url(../fonts/unbounded-latin-900-normal.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/instrument-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/instrument-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/instrument-sans-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/instrument-sans-latin-700-normal.woff2) format("woff2")}
 /* ===== Tokens ===== */
 :root{
   --bg:#F4F2FB; --surface:#FFFFFF; --ink:#17131F; --muted:#615A72; --line:#17131F; --shadow:#17131F; --chip:#ECE8F7;
@@ -723,3 +730,23 @@ textarea{resize:vertical;min-height:84px}
 .pc .pdesc{-webkit-line-clamp:1;line-height:1.45;min-height:1.45em}
 .acct{max-width:560px}
 .acct .f input{width:100%}
+
+/* Your data: delete account */
+.btn.danger{color:#b3123f}
+.btn.danger-solid{background:#d81b4f;color:#fff}
+.pf-del{margin-top:14px;padding:16px;border:2px solid #d81b4f;border-radius:18px;background:var(--surface)}
+.pf-del p{margin:0 0 10px}
+.pf-del .f input{width:100%}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.danger{color:#ff7aa0}}
+.ts:empty{display:none}.ts{margin:4px 0 12px;min-height:65px}
+
+/* Privacy notice and terms */
+.legal{padding-bottom:48px}
+.legal>*{max-width:760px}
+.legal h2{font-size:22px;margin:32px 0 10px;scroll-margin-top:110px}
+.legal p,.legal li{color:var(--ink);font-size:16px;line-height:1.6}
+.legal ul{padding-left:22px;display:grid;gap:8px}
+.legal a{color:inherit}
+.ltable{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:15px}
+.ltable th,.ltable td{text-align:left;padding:10px;border-bottom:2px solid var(--line);vertical-align:top}
+mark.todo{background:var(--butter);color:var(--onpop);padding:0 4px;border-radius:4px;font-weight:700}

@@ -32,7 +32,7 @@ const { handler } = require('../backend/app');
 const { seed } = require('../backend/seed');
 const { LOCAL_DIR } = require('../backend/storage');
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 
 /* The same page headers as production, minus the HTTPS-only ones (localhost is plain http). */
 function pageHeaders(p) {
@@ -91,7 +91,7 @@ const server = http.createServer((req, res) => {
   serveFile(res, file, pageHeaders(p));
 });
 
-seed().then(r => {
+(process.env.DATABASE_URL || process.env.POSTGRES_URL ? Promise.resolve({ skipped: true }) : seed()).then(r => {
   if (!r.skipped) console.log(`Added example listings${r.demo ? ' and demo accounts (owner@demo.test / demo1234, maya@demo.test / demo1234)' : ''}.`);
-  server.listen(PORT, () => console.log(`\nThe Board (real backend): http://localhost:${PORT}\nEmails are printed below instead of being sent.${process.env.DATABASE_URL ? '' : ' Data is saved in .data/pglite.'}\n`));
+  server.listen(PORT, () => console.log(`\nThe Board (real backend): http://localhost:${PORT}\nEmails are printed below instead of being sent.${process.env.DATABASE_URL ? '' : ' Data is saved in ' + (process.env.PGLITE_DIR === 'memory' ? 'memory only (lost when you stop).' : '.data/pglite.')}\n`));
 }).catch(e => { console.error('Could not start:', e.message); process.exit(1); });

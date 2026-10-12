@@ -19,9 +19,11 @@ function drawAuth(msg,keep){
     <p style="margin:12px 0">Enter the email you signed up with and we’ll send you a link to choose a new password.</p>
     <form id="a-form" novalidate>
       <div class="f"><label for="a-email">Email</label><input type="text" inputmode="email" id="a-email" autocomplete="email" placeholder="you@example.com" value="${esc(keep.email)}"></div>
+      <div class="ts" id="a-ts"></div>
       <p class="err" id="a-err" role="alert" ${msg?'':'hidden'}>${esc(msg||'')}</p>
       <div class="row-btns"><button class="btn ghost" type="button" data-am="in">Back to log in</button><button class="btn pink" type="submit">Send reset link</button></div>
     </form>`;
+    tsMount();
     return;
   }
   const up=aMode==='up';
@@ -33,12 +35,32 @@ function drawAuth(msg,keep){
       <div class="f"><label for="a-pw">Password ${up?'<span class="hint">at least 8 characters</span>':''}</label><input type="password" id="a-pw" autocomplete="${up?'new-password':'current-password'}" maxlength="128">
         ${up?'':'<button class="link" type="button" data-am="forgot" style="margin-top:6px">Forgot password?</button>'}</div>
       ${up?`<div class="f"><label for="a-type">I'm joining as</label><select id="a-type"><option value="student">A student looking for services</option><option value="business" ${keep.type==='business'?'selected':''}>A student running a business or society</option></select></div>
-      <label class="check" for="a-agree"><input type="checkbox" id="a-agree" ${keep.agree?'checked':''}>I understand the Board is a listings platform only and is not an official university or students’ union service.</label>`:''}
+      <label class="check" for="a-agree"><input type="checkbox" id="a-agree" ${keep.agree?'checked':''}>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and have read the <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>. I understand the Board is a listings platform only and is not an official university or students’ union service.</label>
+      <div class="ts" id="a-ts"></div>`:''}
       <p class="err" id="a-err" role="alert" ${msg?'':'hidden'}>${esc(msg||'')}</p>
       ${API.cfg.demoLogins&&!up?'<p class="hint" style="margin:0 0 10px">Demo: see the business side with <button class="link" type="button" id="a-demo">the demo business account</button> (owner@demo.test / demo1234).</p>':''}
       <div class="row-btns"><span class="hint" style="align-self:center">${API.isMock?'Demo: accounts stay in this browser.':''}</span><button class="btn pink" type="submit">${up?'Create account':'Log in'}</button></div>
     </form>`;
+  if(up)tsMount();
 }
+/* Bot check (Cloudflare Turnstile) on sign-up and "forgot password". Only shown when the server has it switched on. */
+const TS={key:undefined,ready:null,token:'',wid:null};
+async function tsKey(){if(TS.key===undefined){try{TS.key=(await API.authConfig()).turnstileSiteKey||null}catch(_){TS.key=null}}return TS.key}
+function tsLoad(){
+  if(!TS.ready)TS.ready=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;s.onload=res;s.onerror=()=>{TS.ready=null;rej()};document.head.appendChild(s)});
+  return TS.ready;
+}
+async function tsMount(){
+  TS.token='';
+  if(TS.wid!=null&&window.turnstile){try{turnstile.remove(TS.wid)}catch(_){}TS.wid=null}
+  const el=$('a-ts');if(!el)return;
+  const k=await tsKey();if(!k||!el.isConnected)return;
+  try{await tsLoad()}catch(_){return}
+  if(!el.isConnected)return;
+  TS.wid=turnstile.render(el,{sitekey:k,callback:t=>{TS.token=t},'expired-callback':()=>{TS.token=''},'error-callback':()=>{TS.token=''}});
+}
+const tsMissing=()=>TS.key&&!TS.token;
+
 /* "Check your email" after signing up (kind 'verify') or asking for a password reset (kind 'reset'). */
 let aEmail='';
 function drawNotice(kind,email,lead){
@@ -79,8 +101,9 @@ aov.addEventListener('submit',async e=>{
   if(aMode==='forgot'){
     const email=$('a-email').value.trim();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){drawAuth('Add a valid email address.',{email});$('a-email').focus();return}
+    if(tsMissing()){const er=$('a-err');er.textContent='Please complete the “I’m human” check first.';er.hidden=false;return}
     const done=busy(e.target.querySelector('button[type=submit]'),'Sending…');
-    try{await API.forgotPassword(email)}catch(err){done();drawAuth(errMsg(err),{email});return}
+    try{await API.forgotPassword(email,TS.token||undefined)}catch(err){done();drawAuth(errMsg(err),{email});return}
     drawNotice('reset',email);return;
   }
   const up=aMode==='up';
@@ -92,11 +115,12 @@ aov.addEventListener('submit',async e=>{
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(keep.email))miss.push('a valid email address');
   if(pw.length<8)miss.push('a password of at least 8 characters');
   if(up&&!keep.agree)miss.push('your agreement to continue');
+  if(!miss.length&&up&&tsMissing()){const er=$('a-err');er.textContent='Please complete the “I’m human” check first.';er.hidden=false;return}
   if(miss.length){drawAuth('Add '+miss.join(', ')+'.',keep);(up&&!keep.name?$('a-name'):$('a-email')).focus();return}
   const done=busy(e.target.querySelector('button[type=submit]'),up?'Creating…':'Logging in…');
   let user;
   try{
-    if(up){const r=await API.signup({name:keep.name,email:keep.email,password:pw,type:keep.type});if(r.pending){drawNotice('verify',r.email||keep.email);return}user=r.user}
+    if(up){const r=await API.signup({name:keep.name,email:keep.email,password:pw,type:keep.type,turnstileToken:TS.token||undefined});if(r.pending){drawNotice('verify',r.email||keep.email);return}user=r.user}
     else user=await API.login({email:keep.email,password:pw});
   }
   catch(err){

@@ -12,7 +12,11 @@ function make() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (url) {
     const { Pool } = require('pg');
-    const pool = new Pool({ connectionString: url, max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 });
+    /* Always encrypt and check the database's certificate, except for a database on this computer. */
+    const u = new URL(url), local = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(u.hostname);
+    u.searchParams.delete('sslmode'); // replaced by the explicit setting below
+    const pool = new Pool({ connectionString: u.toString(), ssl: local ? false : { rejectUnauthorized: true },
+      max: 3, idleTimeoutMillis: 10000, connectionTimeoutMillis: 8000 });
     pool.on('error', e => console.error('[db] pool error', e.message));
     return { kind: 'pg', query: (t, p) => pool.query(t, p), exec: t => pool.query(t), close: () => pool.end() };
   }
@@ -25,7 +29,9 @@ function make() {
 }
 
 async function ready() {
-  if (!readyP) { impl = make(); readyP = impl.exec(SCHEMA).catch(e => { readyP = null; throw e; }); }
+  /* DB_MIGRATE=off: the tables are made by `npm run migrate` with an owner account, so the site itself can run
+     as a database user that can't create or drop tables (see docs/SECURITY.md). */
+  if (!readyP) { impl = make(); readyP = (process.env.DB_MIGRATE === 'off' ? Promise.resolve() : impl.exec(SCHEMA)).catch(e => { readyP = null; throw e; }); }
   await readyP;
   return impl;
 }
@@ -36,4 +42,4 @@ async function q(text, params) { const db = await ready(); return (await db.quer
 async function one(text, params) { return (await q(text, params))[0] || null; }
 async function close() { if (impl) { await impl.close(); impl = null; readyP = null; } }
 
-module.exports = { q, one, ready, close };
+module.exports = { q, one, ready, close, SCHEMA };

@@ -21,6 +21,7 @@ Other commands:
 ```
 npm test           # backend tests: sign-up, confirm, reset, permissions, uploads, security checks
 npm run dev:mock   # the old fake backend (no database), for front-end-only work
+npm run migrate    # create or update tables in a real database (see docs/SECURITY.md)
 ```
 
 ## Put it live on Vercel
@@ -34,8 +35,15 @@ Do these once in the Vercel dashboard for this project. Secrets only ever go in 
    - `EMAIL_FROM` = `the Board <no-reply@yourdomain.com>` (must be on the domain you verified)
    Without a verified domain Resend only delivers to your own address, which is fine for testing.
 4. **Site address.** Add `APP_URL` = your live address, for example `https://theboard.vercel.app` (Production only). Email links use it.
-5. Optional: `NODEJS_HELPERS` = `0` (the backend reads requests itself and doesn't need Vercel's helpers), `LISTING_APPROVAL` = `1` to hold new listings for approval.
-6. **Example listings (optional).** On your computer, put the database's connection string in `.env.local` as `DATABASE_URL=...` (Vercel → Storage → your database → `.env.local` tab), run `npm run seed`, then remove that line again. Demo accounts are never created in a real database.
+5. **Security extras** (see `docs/SECURITY.md` for the steps):
+   - `ADMIN_EMAIL` for report alerts.
+   - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` for the "I'm human" check.
+   - A limited database user with `DB_MIGRATE=off`.
+   - Spend limits, preview protection and the email DNS records.
+   - Optional: `NODEJS_HELPERS=0`, and `LISTING_APPROVAL=1` to hold new listings for approval.
+6. **Legal pages.** Fill in every highlighted `[…]` on `privacy.html` and `terms.html` before going live.
+
+Example listings are never added to the live database. Their reviews are made up, and showing them to real students would count as fake reviews. The site starts empty, so the first real businesses fill it.
 
 Then push. Every push to `ui-rework` makes a Preview deployment with its own link; merging into `main` updates the live site. If Preview uses the same `DATABASE_URL` as Production, test sign-ups land in the real database, so in the Neon integration settings you can turn on a separate database branch per preview.
 
@@ -43,16 +51,7 @@ Then push. Every push to `ui-rework` makes a Preview deployment with its own lin
 
 ## How it's kept safe
 
-- Passwords are hashed with argon2id. Wrong email and wrong password get the same reply and take the same time.
-- Sessions live in an `HttpOnly`, `Secure`, `SameSite` cookie that page scripts can't read. Only a hash of it is stored. Changes must come from the site's own pages (Origin check).
-- New accounts must confirm their email. Confirmation and reset links work once, expire (24 hours / 30 minutes), are stored only as hashes, and travel after the `#` so they never reach server logs. Sign-up and "forgot password" give the same answer whether or not an email is registered.
-- Resetting a password logs out every device and emails the owner.
-- Login, sign-up, reset, messages, uploads and reports are rate-limited.
-- Every permission is checked on the server: your listing, your conversation, your late fee, reviews only after a completed appointment.
-- All database queries are parameterised.
-- Pictures are decoded and re-encoded on the server, which strips metadata such as GPS location.
-- Emails are never shown to other users. A student's profile is only visible to businesses they have messaged.
-- Your location is used in the browser to sort by distance and is never stored.
+See [`docs/SECURITY.md`](docs/SECURITY.md) for what the code does, what you must set up in the dashboards, how to handle reports and incidents, and the monthly checks.
 
 ## Files
 
@@ -76,7 +75,10 @@ Then push. Every push to `ui-rework` makes a Preview deployment with its own lin
 | `server/dev.js` | Local server with the real backend |
 | `test/` | Backend tests |
 | `docs/API.md` | The API contract |
+| `docs/SECURITY.md` | Security set-up, incident plan, monthly checks |
+| `privacy.html`, `terms.html` | Privacy notice (with cookies) and terms of use |
+| `fonts/` | Self-hosted fonts (SIL Open Font License) |
 
 ## Still to build
 
-Download-my-data and delete-my-account (UK GDPR), a privacy policy page, an admin screen for approving listings and handling reports, editing and deleting a listing, notifications.
+An admin screen for approving listings and handling reports (for now, use the SQL in docs/SECURITY.md), editing and deleting a listing, notifications, two-factor login.

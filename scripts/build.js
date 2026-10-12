@@ -8,10 +8,17 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'public');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT);
+/* The demo backend and its example data are only for local demo mode, so they are left out of the live site. */
+const DEMO_ONLY = ['js/seed.js', 'js/mock-backend.js'];
 for (const f of fs.readdirSync(ROOT)) {
-  if (/^[a-z-]+\.html$/.test(f) || f === 'favicon.ico' || f === 'robots.txt') fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
+  if (/^[a-z-]+\.html$/.test(f)) {
+    let html = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    for (const d of DEMO_ONLY) html = html.replace(new RegExp('<script src="' + d.replace('.', '\\.') + '"></script>\\n?', 'g'), '');
+    html = html.replace(/<!-- Order matters[^>]*-->\n?/, '');
+    fs.writeFileSync(path.join(OUT, f), html);
+  } else if (f === 'favicon.ico' || f === 'robots.txt') fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
 }
 for (const dir of ['css', 'js', 'img', 'fonts']) {
-  if (fs.existsSync(path.join(ROOT, dir))) fs.cpSync(path.join(ROOT, dir), path.join(OUT, dir), { recursive: true });
+  if (fs.existsSync(path.join(ROOT, dir))) fs.cpSync(path.join(ROOT, dir), path.join(OUT, dir), { recursive: true, filter: src => !DEMO_ONLY.includes(path.relative(ROOT, src).split(path.sep).join('/')) });
 }
 console.log('Front end copied to public/:', fs.readdirSync(OUT).join(', '));

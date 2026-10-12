@@ -1,6 +1,7 @@
 /* Backend tests: run with `npm test`. Uses an in-memory database and captures emails instead of sending them. */
 process.env.PGLITE_DIR = 'memory';
 process.env.QUIET_EMAIL = '1';
+process.env.QUIET_AUDIT = '1';
 delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL; delete process.env.RESEND_API_KEY; delete process.env.BLOB_READ_WRITE_TOKEN;
 
 const test = require('node:test');
@@ -59,11 +60,11 @@ async function newUser(type, name) {
 /* ---------------- sign up, confirm, log in ---------------- */
 test('sign up needs the email confirmed before you can log in', async () => {
   const c = client(), email = freshEmail();
-  const s = await c.post('/auth/signup', { name: 'Ada', email, password: 'password123' });
+  const s = await c.post('/auth/signup', { name: 'Ada', email, password: 'lantern otter 9' });
   assert.equal(s.status, 202);
   assert.deepEqual(s.body, { pending: true, email });
   assert.equal(c.cookie, '', 'no session before the email is confirmed');
-  const l = await c.post('/auth/login', { email, password: 'password123' });
+  const l = await c.post('/auth/login', { email, password: 'lantern otter 9' });
   assert.equal(l.status, 403);
   assert.equal(l.body.error.code, 'email_unverified');
   const mail = lastMail(email, /Confirm/);
@@ -82,7 +83,7 @@ test('sign up needs the email confirmed before you can log in', async () => {
 
 test('a confirmation link works only once, and a made-up one never works', async () => {
   const c = client(), email = freshEmail();
-  await c.post('/auth/signup', { name: 'Bo', email, password: 'password123' });
+  await c.post('/auth/signup', { name: 'Bo', email, password: 'lantern otter 9' });
   const tok = linkToken(lastMail(email, /Confirm/));
   assert.equal((await c.post('/auth/verify', { token: tok })).status, 200);
   const again = await client().post('/auth/verify', { token: tok });
@@ -125,10 +126,10 @@ test('wrong password and unknown email get the same answer', async () => {
 
 test('sign up checks its input', async () => {
   const c = client();
-  assert.equal((await c.post('/auth/signup', { name: 'X', email: 'not-an-email', password: 'password123' })).status, 400);
+  assert.equal((await c.post('/auth/signup', { name: 'X', email: 'not-an-email', password: 'lantern otter 9' })).status, 400);
   assert.equal((await c.post('/auth/signup', { name: 'X', email: freshEmail(), password: 'short' })).status, 400);
   assert.equal((await c.post('/auth/signup', { name: 'X', email: freshEmail(), password: 'x'.repeat(129) })).status, 400);
-  assert.equal((await c.post('/auth/signup', { name: '', email: freshEmail(), password: 'password123' })).status, 400);
+  assert.equal((await c.post('/auth/signup', { name: '', email: freshEmail(), password: 'lantern otter 9' })).status, 400);
   assert.equal((await c.post('/auth/signup', { name: ['x'], email: { a: 1 }, password: 12345678 })).status, 400);
 });
 
@@ -414,4 +415,123 @@ test('read receipts and typing are shared only between the two people in a chat'
 
   assert.equal((await nosy.post('/threads/' + tid + '/typing')).status, 404);
   assert.equal((await nosy.get('/threads/' + tid + '/messages')).status, 404);
+});
+
+/* ---------------- audit fixes ---------------- */
+test('common passwords, passwords equal to the email, and names with links are refused', async () => {
+  const c = client();
+  const r1 = await c.post('/auth/signup', { name: 'Jo', email: freshEmail(), password: 'password123' });
+  assert.equal(r1.status, 400); assert.match(r1.body.error.message, /too common/);
+  const em = freshEmail();
+  assert.equal((await c.post('/auth/signup', { name: 'Jo', email: em, password: em })).status, 400);
+  const r3 = await c.post('/auth/signup', { name: 'Click www.evil.example', email: freshEmail(), password: 'blue horse 77' });
+  assert.equal(r3.status, 400); assert.match(r3.body.error.message, /without links/);
+  const u = await newUser();
+  assert.equal((await u.post('/me/profile', { name: 'see bit.ly/abc' })).status, 400);
+  const inv = await u.post('/me/profile', { name: 'Ad‮min​' });
+  assert.equal(inv.status, 200); assert.equal(inv.body.user.name, 'Admin', 'invisible characters are removed');
+});
+
+test('lookup names like "constructor" are treated as unknown, not crashes', async () => {
+  assert.equal((await client().get('/listings?kind=constructor')).status, 400);
+  assert.equal((await client().get('/listings?kind=__proto__')).status, 400);
+  assert.equal((await client().get('/recommended?area=constructor')).body.basis, 'rating');
+  const biz = await newUser('business');
+  assert.equal((await biz.post('/listings', { kind: 'constructor', name: 'x', cat: 'x', desc: 'x', contact: 'x' })).status, 400);
+});
+
+test('the bot check is enforced on sign-up and forgot password when switched on', async () => {
+  const realFetch = global.fetch;
+  process.env.TURNSTILE_SITE_KEY = 'site-key'; process.env.TURNSTILE_SECRET_KEY = 'secret';
+  const seen = [];
+  global.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://challenges.cloudflare.com/')) { seen.push(String(opts.body)); return { json: async () => ({ success: new URLSearchParams(String(opts.body)).get('response') === 'good-token' }) }; }
+    return realFetch(url, opts);
+  };
+  try {
+    assert.equal((await client().get('/auth/config')).body.turnstileSiteKey, 'site-key');
+    const em = freshEmail();
+    const noToken = await client().post('/auth/signup', { name: 'Bot', email: em, password: 'blue horse 77' });
+    assert.equal(noToken.status, 400); assert.equal(noToken.body.error.code, 'bot_check_failed');
+    assert.equal((await client().post('/auth/signup', { name: 'Bot', email: em, password: 'blue horse 77', turnstileToken: 'bad' })).status, 400);
+    assert.equal((await client().post('/auth/signup', { name: 'Human', email: em, password: 'blue horse 77', turnstileToken: 'good-token' })).status, 202);
+    assert.equal((await client().post('/auth/forgot', { email: em })).status, 400);
+    assert.equal((await client().post('/auth/forgot', { email: em, turnstileToken: 'good-token' })).status, 204);
+    assert.ok(seen.every(b => b.includes('secret=secret')), 'secret goes to Cloudflare only');
+  } finally {
+    global.fetch = realFetch; delete process.env.TURNSTILE_SITE_KEY; delete process.env.TURNSTILE_SECRET_KEY;
+  }
+  assert.equal((await client().get('/auth/config')).body.turnstileSiteKey, null);
+});
+
+test('download my data has my things and nobody else’s private data', async () => {
+  const biz = await businessWithListing();
+  const stu = await newUser('student', 'Exporter');
+  const tid = (await stu.post('/threads', { listingId: biz.listing.id, text: 'Export me' })).body.thread.id;
+  const r = await stu.get('/me/export');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition'), /attachment/);
+  assert.equal(r.body.account.email, stu.email);
+  assert.equal(r.body.account.password_hash, undefined);
+  assert.ok(!JSON.stringify(r.body).includes('argon2'), 'no password hash anywhere');
+  assert.equal(r.body.conversations[0].id, tid);
+  assert.equal(r.body.conversations[0].messages[0].text, 'Export me');
+  assert.ok(!JSON.stringify(r.body).includes(biz.email), 'the business’s email is not included');
+  assert.equal((await client().get('/me/export')).status, 401);
+});
+
+test('deleting an account needs the password and removes everything', async () => {
+  const sharp = require('sharp');
+  const biz = await businessWithListing();
+  const stu = await newUser('student', 'Leaving Soon');
+  const tid = (await stu.post('/threads', { listingId: biz.listing.id, text: 'Bye' })).body.thread.id;
+  await biz.post('/threads/' + tid + '/complete');
+  await stu.post('/listings/' + biz.listing.id + '/reviews', { rating: 4, text: 'Good' });
+  const fd = new FormData();
+  fd.append('file', new Blob([await sharp({ create: { width: 64, height: 64, channels: 3, background: '#000' } }).png().toBuffer()], { type: 'image/png' }), 'a.png');
+  fd.append('purpose', 'avatar');
+  const up = (await stu.req('POST', '/uploads', fd)).body;
+  const fs = require('fs'), path = require('path'), file = path.join(require('../backend/storage').LOCAL_DIR, path.basename(up.url));
+  assert.ok(fs.existsSync(file));
+
+  assert.equal((await stu.post('/me/delete', { password: 'wrong one' })).status, 403);
+  const saved = stu.cookie;
+  const d = await stu.post('/me/delete', { password: 'correct horse 1' });
+  assert.equal(d.status, 204);
+  const again = client(); again.cookie = saved;
+  assert.equal((await again.get('/auth/me')).status, 401, 'session gone');
+  assert.equal((await client().post('/auth/login', { email: stu.email, password: 'correct horse 1' })).status, 401, 'account gone');
+  assert.equal((await db.one('select count(*)::int as c from threads where id = $1', [tid])).c, 0, 'conversations gone');
+  assert.equal((await db.one('select count(*)::int as c from uploads where owner_id = $1', [stu.user.id])).c, 0);
+  await new Promise(r => setTimeout(r, 100));
+  assert.ok(!fs.existsSync(file), 'picture file deleted');
+  const rv = (await client().get('/listings/' + biz.listing.id + '/reviews')).body.items;
+  assert.equal(rv[0].author, 'Former member', 'review stays but without the name');
+  assert.ok(lastMail(stu.email, /deleted/));
+});
+
+test('reports are emailed to the site owner when ADMIN_EMAIL is set', async () => {
+  process.env.ADMIN_EMAIL = 'owner-alerts@example.com';
+  try {
+    const biz = await businessWithListing();
+    const stu = await newUser();
+    const tid = (await stu.post('/threads', { listingId: biz.listing.id, text: 'hi' })).body.thread.id;
+    assert.equal((await biz.post('/threads/' + tid + '/report', { reason: 'Rude <b>messages</b>' })).status, 204);
+    await new Promise(r => setTimeout(r, 50));
+    const m = lastMail('owner-alerts@example.com', /reported/);
+    assert.ok(m); assert.match(m.text, new RegExp(tid));
+  } finally { delete process.env.ADMIN_EMAIL; }
+});
+
+test('example data with made-up reviews can never be added to a real database', async () => {
+  process.env.DATABASE_URL = 'postgres://user:pass@db.example.neon.tech/x';
+  try { await assert.rejects(seed(), /never added to a real database/); }
+  finally { delete process.env.DATABASE_URL; }
+});
+
+test('another site cannot trigger the data download', async () => {
+  const u = await newUser();
+  const r = await u.req('GET', '/me/export', undefined, { headers: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(r.status, 403);
+  assert.equal((await u.req('GET', '/me/export', undefined, { headers: { 'Sec-Fetch-Site': 'same-origin' } })).status, 200);
 });

@@ -234,6 +234,13 @@ Thread objects carry `otherReadAt` (when the other person last read the chat, or
 | `POST /threads/:id/typing` | (auth, participants only) "I'm typing". The page sends it at most every 3 seconds while you type. `204`. |
 | `POST /threads/:id/read` | Also records the read time used for receipts. Sending a message counts as reading the chat and clears your "typing". |
 
+### Your data and the bot check
+| | |
+|---|---|
+| `GET /me/export` | (auth) Everything stored about you as a JSON download. 5 per hour. |
+| `POST /me/delete` | (auth) body `{ password }`. Deletes the account, listings, conversations, late fees and pictures. Reviews you wrote stay, shown as "Former member". `204`, clears the cookie. |
+| `GET /auth/config` | `{ turnstileSiteKey }`, or null when the bot check is off. When on, `POST /auth/signup` and `POST /auth/forgot` need `turnstileToken` in the body, or they return `400 bot_check_failed`. |
+
 ## Rules the server must enforce
 
 The front end hides buttons, but anyone can call the API directly.

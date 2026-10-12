@@ -80,6 +80,19 @@ function checkOrigin(req) {
   if (!allowed.has(host)) throw new HttpError(403, 'forbidden', 'Requests must come from the Board.');
 }
 
+/* A quick per-IP limit on every request, kept in memory (each server instance counts separately).
+   It's generous, so many students behind one campus connection are fine, but it stops one machine hammering the API.
+   The stricter limits on logins, sign-ups and so on are kept in the database (security.js). */
+const hits = new Map();
+const PER_MIN = 600;
+function floodCheck(ip) {
+  const now = Date.now(), win = Math.floor(now / 60000);
+  let h = hits.get(ip);
+  if (!h || h.win !== win) { h = { win, n: 0 }; hits.set(ip, h); }
+  if (hits.size > 20000) for (const [k, v] of hits) if (v.win !== win) hits.delete(k);
+  if (++h.n > PER_MIN) throw new HttpError(429, 'rate_limited', 'Too many requests. Wait a minute and try again.');
+}
+
 function clientIp(req) {
   return String(req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0] || (req.socket && req.socket.remoteAddress) || 'unknown').trim();
 }
@@ -100,4 +113,4 @@ function send(res, status, body, extraHeaders) {
   res.end(JSON.stringify(body));
 }
 
-module.exports = { jsonBody, fileBody, cookies, sessionCookie, checkOrigin, clientIp, send, COOKIE, isProd };
+module.exports = { jsonBody, fileBody, cookies, sessionCookie, checkOrigin, clientIp, floodCheck, send, COOKIE, isProd };

@@ -38,4 +38,13 @@ async function store(id, data) {
   return `/uploads/${id}.webp`;
 }
 
-module.exports = { processImage, store, LOCAL_DIR };
+/* Deletes stored pictures (used when an account is deleted or an upload was never used). */
+async function remove(urls) {
+  urls = (urls || []).filter(Boolean);
+  if (!urls.length) return;
+  const blob = urls.filter(u => /^https:\/\//.test(u)), local = urls.filter(u => u.startsWith('/uploads/'));
+  if (blob.length && process.env.BLOB_READ_WRITE_TOKEN) await require('@vercel/blob').del(blob);
+  for (const u of local) { const f = path.join(LOCAL_DIR, path.basename(u)); if (/^up_[A-Za-z0-9_-]+\.webp$/.test(path.basename(u))) fs.rmSync(f, { force: true }); }
+}
+
+module.exports = { processImage, store, remove, LOCAL_DIR };

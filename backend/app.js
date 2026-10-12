@@ -7,8 +7,10 @@
  * - Errors return { error: { code, message } } and never a stack trace.
  */
 const db = require('./db');
-const { HttpError, bad, need, str, id, token, sha256, EMAIL_RE, CATS, AREAS, km, coord, int, iso } = require('./util');
-const { jsonBody, fileBody, checkOrigin, clientIp, send } = require('./http');
+const { HttpError, bad, need, str, has, LINKISH, id, token, sha256, EMAIL_RE, CATS, AREAS, km, coord, int, iso } = require('./util');
+const { jsonBody, fileBody, checkOrigin, clientIp, floodCheck, send } = require('./http');
+const { checkHuman, siteKey } = require('./human');
+const { audit } = require('./security');
 const sec = require('./security');
 const { emails } = require('./email');
 const storage = require('./storage');
@@ -106,10 +108,10 @@ async function detail(l) {
   return Object.assign(summary(l), { menu: l.menu || [], policy: l.policy || null, sections: l.sections || [], ownerId: l.owner_id, avgResponseSeconds: await respTime(l.id) });
 }
 const liveServices = () => db.q(LSEL + " where l.kind = 'services' and l.status = 'live' order by l.created_at desc");
-const distTo = (here, l) => (here && AREAS[l.area] ? km(here, AREAS[l.area]) : null);
+const distTo = (here, l) => (here && has(AREAS, l.area) && AREAS[l.area] ? km(here, AREAS[l.area]) : null);
 
 async function recommended(q) {
-  const loc = coord(q), here = loc || AREAS[q.area] || null;
+  const loc = coord(q), here = loc || (has(AREAS, q.area) ? AREAS[q.area] : null);
   const basis = loc ? 'location' : here ? 'area' : 'rating';
   const limit = int(q.limit, 6, 1, 24);
   const items = (await liveServices()).map(l => {
@@ -138,7 +140,7 @@ async function top() {
 }
 async function list(q) {
   if (q.kind === 'official') return { items: [], total: 0, facets: { subs: {} } };
-  need(CATS[q.kind], 400, 'validation_failed', 'kind must be services or socs.');
+  need(has(CATS, q.kind), 400, 'validation_failed', 'kind must be services or socs.');
   const term = str(q.q, 100).toLowerCase(), limit = int(q.limit, 24, 1, 100), offset = int(q.offset, 0, 0, 100000);
   const category = str(q.category, 40), sub = str(q.sub, 40), minRating = Math.max(0, Math.min(5, Number(q.minRating) || 0));
   const rows = await db.q(LSEL + " where l.kind = $1 and l.status = 'live' and ($2 = '' or l.cat = $2) order by l.created_at desc", [q.kind, category]);
@@ -167,7 +169,7 @@ async function ownedUploads(ids, userId) {
 async function createListing(user, b) {
   need(user.type === 'business', 403, 'forbidden', 'Listing is for business accounts. Switch your account to a business account first.');
   const kind = b.kind;
-  need(typeof kind === 'string' && CATS[kind], 400, 'validation_failed', 'Choose what you are registering.');
+  need(has(CATS, kind), 400, 'validation_failed', 'Choose what you are registering.');
   await sec.limit('listing:' + user.id, 10, 86400, 'You have added a lot of listings today. Try again tomorrow.');
   const name = str(b.name, 80), cat = str(b.cat, 40), desc = str(b.desc, 200), contact = str(b.contact, 120);
   const miss = [!name && 'a name', !cat && 'a category', !desc && 'a short description', !contact && 'a way to contact you'].filter(Boolean);
@@ -189,6 +191,8 @@ async function createListing(user, b) {
               values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14, $15, $16::jsonb)`,
     [lid, kind, user.id, status, name, cat, kind === 'services' ? str(b.sub, 40) || null : null, kind === 'services' ? area : null, desc,
       JSON.stringify(meta), contact, JSON.stringify(menu), str(b.policy, 400) || null, avatarId, bannerId, JSON.stringify(photoIds)]);
+  audit('listing_create', { user: user.id, listing: lid, status });
+  if (status === 'pending') later(emails.admin('New listing to approve', [`"${name}" (${kind}, ${cat}) by user ${user.id}.`, `Listing id: ${lid}`, 'Approve it by setting status to live in the database (see docs/SECURITY.md).']));
   return { status: 201, body: { listing: await detail(await db.one(LSEL + ' where l.id = $1', [lid])) } };
 }
 
@@ -301,6 +305,8 @@ async function openThread(user, b) {
   need(l.owner_id !== user.id, 400, 'validation_failed', 'That is your own listing.');
   const text = str(b.text, 500);
   if (text) await sec.limit('msg:' + user.id, 30, 60, 'You are sending messages very fast. Wait a moment.');
+  if (!(await db.one('select 1 from threads where listing_id = $1 and client_id = $2', [l.id, user.id])))
+    await sec.limit('newchat:' + user.id, 30, 3600, 'You’ve started a lot of conversations. Try again later.');
   let t = await db.one('insert into threads (id, listing_id, client_id) values ($1, $2, $3) on conflict (listing_id, client_id) do nothing returning *', [id('th'), l.id, user.id]);
   const created = !!t;
   if (!t) t = await db.one('select * from threads where listing_id = $1 and client_id = $2', [l.id, user.id]);
@@ -372,19 +378,22 @@ async function sendVerify(u, pwHash) {
 
 async function signup(req, b) {
   const ip = clientIp(req);
-  await sec.limit('signup-ip:' + ip, 10, 3600, 'Too many sign-ups from this connection. Try again later.');
+  await sec.limit('signup-ip:' + ip, 30, 3600, 'Too many sign-ups from this connection. Try again later.');
   const name = str(b.name, 40), email = cleanEmail(b.email), pw = typeof b.password === 'string' ? b.password : '';
   const miss = [];
   if (!name) miss.push('your name');
   if (!EMAIL_RE.test(email)) miss.push('a valid email address');
-  const pwErr = sec.validPassword(pw);
+  const pwErr = sec.validPassword(pw, email);
   if (miss.length) throw bad('Add ' + miss.join(', ') + '.');
+  if (LINKISH.test(name)) throw bad('Use just your name, without links or email addresses.');
   if (pwErr) throw bad(pwErr);
+  await checkHuman(b.turnstileToken, ip);
   const type = b.type === 'business' ? 'business' : 'student';
   const hash = await sec.hashPassword(pw); // always hash, so both paths take the same time
   const uid = id('u');
   const created = await db.one(`insert into users (id, email, name, type, password_hash) values ($1, $2, $3, $4, $5)
                                 on conflict (email) do nothing returning *`, [uid, email, name, type, hash]);
+  audit(created ? 'signup' : 'signup_existing_email', { user: created ? created.id : undefined, ip });
   if (created) await sendVerify(created);
   else {
     const existing = await db.one('select * from users where email = $1', [email]);
@@ -397,17 +406,20 @@ async function signup(req, b) {
 
 async function login(req, b) {
   const email = cleanEmail(b.email), pw = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-  await sec.limit('login-ip:' + clientIp(req), 30, 900, 'Too many login attempts. Wait 15 minutes and try again.');
+  const ip = clientIp(req);
+  await sec.limit('login-ip:' + ip, 100, 900, 'Too many login attempts. Wait 15 minutes and try again.');
   await sec.limit('login-email:' + email, 8, 900, 'Too many login attempts. Wait 15 minutes and try again.');
   const u = email ? await db.one('select * from users where email = $1', [email]) : null;
   const ok = await sec.checkPassword(u && u.password_hash, pw);
-  if (!u || !ok) throw new HttpError(401, 'invalid_credentials', 'Email or password is wrong.');
+  if (!u || !ok) { audit('login_failed', { user: u ? u.id : undefined, email: u ? undefined : email, ip }); throw new HttpError(401, 'invalid_credentials', 'Email or password is wrong.'); }
   if (!u.email_verified_at) {
+    audit('login_unverified', { user: u.id, ip });
     await sendVerify(u);
     throw new HttpError(403, 'email_unverified', 'Confirm your email first. We’ve sent you a new link. Check your inbox and spam folder.');
   }
   await sec.endSession(req); // drop any session this browser already had, then start a fresh one
   const cookie = await sec.createSession(u.id);
+  audit('login', { user: u.id, ip });
   return { body: { user: await pubUser(u, true) }, headers: { 'Set-Cookie': cookie } };
 }
 
@@ -423,6 +435,7 @@ async function verify(req, b) {
     u = await db.one('update users set email_verified_at = now(), password_hash = coalesce($2, password_hash) where id = $1 returning *', [tk.user_id, tk.data]);
     await sec.endAllSessions(u.id);
     await db.q("update auth_tokens set used_at = now() where user_id = $1 and purpose = 'verify' and used_at is null", [u.id]);
+    audit('email_verified', { user: u.id, ip: clientIp(req) });
   }
   await sec.endSession(req); // drop any session this browser already had, then start a fresh one
   const cookie = await sec.createSession(u.id);
@@ -440,13 +453,16 @@ async function resendVerification(req, b) {
 }
 
 async function forgot(req, b) {
-  await sec.limit('forgot-ip:' + clientIp(req), 10, 3600, 'Too many requests. Try again later.');
+  const ip = clientIp(req);
+  await sec.limit('forgot-ip:' + ip, 20, 3600, 'Too many requests. Try again later.');
   const email = cleanEmail(b.email);
   need(EMAIL_RE.test(email), 400, 'validation_failed', 'Enter the email address you signed up with.');
+  await checkHuman(b.turnstileToken, ip);
   const u = await db.one('select * from users where email = $1', [email]);
   if (u && await quietLimit('reset-mail:' + u.id, 3, 3600)) {
     const t = await issueToken(u.id, 'reset', RESET_MIN);
     later(emails.reset(u.email, u.name, t));
+    audit('password_reset_requested', { user: u.id, ip });
   }
   return { status: 204 }; // the same answer whether or not the address has an account
 }
@@ -458,6 +474,7 @@ async function reset(req, b) {
   if (pwErr) throw bad(pwErr);
   const hash = await sec.hashPassword(pw);
   const tk = await useToken(b.token, 'reset'), uid = tk && tk.user_id;
+  if (!uid) audit('password_reset_bad_link', { ip: clientIp(req) });
   need(uid, 400, 'invalid_token', 'This reset link has expired or has already been used. Ask for a new one.');
   /* Opening the link proves the person owns the email, so the address counts as confirmed too. */
   const u = await db.one('update users set password_hash = $2, email_verified_at = coalesce(email_verified_at, now()) where id = $1 returning *', [uid, hash]);
@@ -466,6 +483,7 @@ async function reset(req, b) {
   await sec.endSession(req); // drop any session this browser already had, then start a fresh one
   const cookie = await sec.createSession(u.id);
   later(emails.passwordChanged(u.email, u.name));
+  audit('password_changed', { user: u.id, ip: clientIp(req), via: 'reset' });
   return { body: { user: await pubUser(u, true) }, headers: { 'Set-Cookie': cookie } };
 }
 
@@ -490,10 +508,12 @@ route('POST', '/auth/verify', async c => verify(c.req, c.b));
 route('POST', '/auth/resend-verification', async c => resendVerification(c.req, c.b));
 route('POST', '/auth/forgot', async c => forgot(c.req, c.b));
 route('POST', '/auth/reset', async c => reset(c.req, c.b));
-route('POST', '/auth/logout', async c => { await sec.endSession(c.req); return { status: 204, headers: { 'Set-Cookie': sec.clearCookie() } }; });
+route('GET', '/auth/config', async () => ({ body: { turnstileSiteKey: siteKey() } }));
+route('POST', '/auth/logout', async c => { await sec.endSession(c.req); if (c.user) audit('logout', { user: c.user.id }); return { status: 204, headers: { 'Set-Cookie': sec.clearCookie() } }; });
 route('GET', '/auth/me', async c => ({ body: { user: await pubUser(auth(c.user), true) } }));
 route('POST', '/auth/upgrade', async c => {
   const u = await db.one("update users set type = 'business' where id = $1 returning *", [auth(c.user).id]);
+  audit('account_type_changed', { user: u.id, to: 'business' });
   return { body: { user: await pubUser(u, true) } };
 });
 
@@ -577,7 +597,10 @@ route('POST', '/threads/:id/complete', async c => {
 route('POST', '/threads/:id/report', async c => {
   const u = auth(c.user), { t } = await myThread(c.p[0], u);
   await sec.limit('report:' + u.id, 10, 3600);
-  await db.q('insert into reports (id, thread_id, reporter_id, reason) values ($1, $2, $3, $4)', [id('rep'), t.id, u.id, str(c.b.reason, 200)]);
+  const rid = id('rep'), reason = str(c.b.reason, 200);
+  await db.q('insert into reports (id, thread_id, reporter_id, reason) values ($1, $2, $3, $4)', [rid, t.id, u.id, reason]);
+  audit('report', { user: u.id, thread: t.id, report: rid });
+  later(emails.admin('A conversation was reported', [`Report ${rid} on conversation ${t.id} (listing "${t.listing_name}").`, `Reported by user ${u.id}.`, reason ? 'Reason: ' + reason : 'No reason given.', 'See docs/SECURITY.md for how to review it.']));
   return { status: 204 };
 });
 route('POST', '/threads/:id/late-fee', async c => {
@@ -607,6 +630,7 @@ route('POST', '/me/profile', async c => {
   const u = auth(c.user), b = c.b;
   const name = b.name === undefined ? u.name : str(b.name, 40), bio = b.bio === undefined ? u.bio : str(b.bio, 300);
   if (!name) throw bad('Add your name.');
+  if (LINKISH.test(name)) throw bad('Use just your name, without links or email addresses.');
   let avatarId = u.avatar_id;
   if (b.avatarId !== undefined) {
     avatarId = str(b.avatarId, 60) || null;
@@ -626,6 +650,60 @@ route('GET', '/users/:id', async c => {
   return { body: await profile(u, u.id === me.id) };
 });
 
+/* ---------------- your data (UK GDPR) ---------------- */
+/* Everything stored about you, as a JSON file. */
+route('GET', '/me/export', async c => {
+  const u = auth(c.user);
+  /* Only from the site's own pages: a link on another site can't start the download. */
+  need(!['cross-site', 'same-site'].includes(String(c.req.headers['sec-fetch-site'] || '')), 403, 'forbidden', 'Open this from your profile.');
+  await sec.limit('export:' + u.id, 5, 3600, 'You’ve downloaded your data a few times already. Try again later.');
+  const listings = await db.q('select * from listings where owner_id = $1 order by created_at', [u.id]);
+  const threads = await db.q(`select t.*, l.name as listing_name from threads t join listings l on l.id = t.listing_id
+                              where t.client_id = $1 or l.owner_id = $1 order by t.created_at`, [u.id]);
+  const messages = threads.length ? await db.q('select id, thread_id, sender, text, created_at from messages where thread_id = any($1::text[]) order by seq', [threads.map(t => t.id)]) : [];
+  const out = {
+    exportedAt: new Date().toISOString(),
+    account: { id: u.id, name: u.name, email: u.email, type: u.type, bio: u.bio, createdAt: iso(u.created_at), emailConfirmedAt: iso(u.email_verified_at) },
+    pictures: (await db.q('select id, purpose, url, created_at from uploads where owner_id = $1', [u.id])).map(x => ({ id: x.id, purpose: x.purpose, url: x.url, createdAt: iso(x.created_at) })),
+    listings: listings.map(l => ({ id: l.id, kind: l.kind, status: l.status, name: l.name, category: l.cat, type: l.sub, area: l.area, description: l.descr, details: l.meta, contact: l.contact, menu: l.menu, policy: l.policy, createdAt: iso(l.created_at) })),
+    reviewsYouWrote: (await db.q('select r.id, r.listing_id, l.name as listing_name, r.rating, r.text, r.created_at from reviews r join listings l on l.id = r.listing_id where r.user_id = $1', [u.id]))
+      .map(r => ({ id: r.id, listingId: r.listing_id, listing: r.listing_name, rating: r.rating, text: r.text, createdAt: iso(r.created_at) })),
+    conversations: threads.map(t => ({ id: t.id, listing: t.listing_name, youAre: t.client_id === u.id ? 'customer' : 'business', createdAt: iso(t.created_at),
+      messages: messages.filter(m => m.thread_id === t.id).map(m => ({ from: m.sender, text: m.text, at: iso(m.created_at) })) })),
+    lateFees: (await db.q(FEE_SEL + ' where f.user_id = $1 or l.owner_id = $1 order by f.created_at', [u.id])).map(feeView),
+    reportsYouMade: (await db.q('select id, thread_id, reason, created_at from reports where reporter_id = $1', [u.id])).map(r => ({ id: r.id, conversation: r.thread_id, reason: r.reason, createdAt: iso(r.created_at) })),
+    appointments: (await db.q('select a.listing_id, l.name, a.created_at from appointments a join listings l on l.id = a.listing_id where a.user_id = $1', [u.id])).map(a => ({ listingId: a.listing_id, listing: a.name, completedAt: iso(a.created_at) }))
+  };
+  audit('data_export', { user: u.id });
+  return { body: out, headers: { 'Content-Disposition': 'attachment; filename="the-board-my-data.json"' } };
+});
+/* Deletes the account and everything that belongs to it. Needs the password again. Reviews you wrote stay on the
+   businesses' pages (their ratings depend on them) but no longer show your name. */
+route('POST', '/me/delete', async c => {
+  const u = auth(c.user), ip = clientIp(c.req);
+  await sec.limit('delete:' + u.id, 5, 900, 'Too many tries. Wait 15 minutes and try again.');
+  const pw = typeof c.b.password === 'string' ? c.b.password.slice(0, 200) : '';
+  if (!(await sec.checkPassword(u.password_hash, pw))) { audit('account_delete_bad_password', { user: u.id, ip }); throw new HttpError(403, 'forbidden', 'That password is wrong.'); }
+  const urls = (await db.q('select url from uploads where owner_id = $1', [u.id])).map(x => x.url);
+  await db.q("update reviews set author = 'Former member', user_id = null where user_id = $1", [u.id]);
+  await db.q('delete from users where id = $1', [u.id]); // removes sessions, listings, conversations, messages, late fees and pictures with it
+  later(storage.remove(urls));
+  later(emails.accountDeleted(u.email, u.name));
+  audit('account_deleted', { user: u.id, ip });
+  return { status: 204, headers: { 'Set-Cookie': sec.clearCookie() } };
+});
+
+/* Pictures uploaded but never used (for example a listing form that was abandoned) are removed after two days. */
+async function cleanUploads() {
+  if (Math.random() > 0.02) return;
+  const old = await db.q(`select id, url from uploads u where created_at < now() - interval '2 days'
+      and not exists (select 1 from users where avatar_id = u.id)
+      and not exists (select 1 from listings l where l.avatar_id = u.id or l.banner_id = u.id or l.photo_ids ? u.id) limit 50`);
+  if (!old.length) return;
+  await db.q('delete from uploads where id = any($1::text[])', [old.map(x => x.id)]);
+  await storage.remove(old.map(x => x.url));
+}
+
 /* ---------------- entry point ---------------- */
 async function handler(req, res) {
   try {
@@ -637,6 +715,7 @@ async function handler(req, res) {
     delete q.__path;
     path = '/' + path.split('/').filter(Boolean).join('/');
 
+    floodCheck(clientIp(req));
     checkOrigin(req);
     const method = req.method === 'HEAD' ? 'GET' : req.method;
     let match = null, p = null, pathExists = false;
@@ -649,6 +728,7 @@ async function handler(req, res) {
     if (!match) throw new HttpError(pathExists ? 405 : 404, pathExists ? 'method_not_allowed' : 'not_found', 'No such endpoint.');
 
     sec.sweep().catch(() => {});
+    later(cleanUploads());
     const user = await sec.sessionUser(req);
     const b = method === 'POST' && !match.upload ? await jsonBody(req) : {};
     const out = await match.fn({ req, q, p, b, user });

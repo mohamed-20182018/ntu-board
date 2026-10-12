@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Privacy notice | the Board</title>
+<meta name="description" content="How the Board collects, uses and protects your information.">
+<link rel="preload" href="fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-page="privacy">
+
+<header id="site-header"></header>
+
+<main id="top">
+  <section class="wrap page-hero">
+    <h1>Privacy notice</h1>
+    <p>What we collect, why, who can see it, and how to get a copy or delete it. Last updated <mark class="todo">[date you publish this]</mark>.</p>
+  </section>
+  <article class="wrap legal">
+    <h2 id="who">Who we are</h2>
+    <p>The Board is run by <mark class="todo">[your full name or business name]</mark>, <mark class="todo">[town, UK]</mark>. We are the “controller” of your personal data under UK data protection law (UK GDPR and the Data Protection Act 2018).</p>
+    <h2 id="contact">Contact us</h2>
+    <p>Email <mark class="todo">[your contact email address]</mark>. We aim to reply within a few days and within one month for data requests.</p>
+
+    <h2>What we collect</h2>
+    <ul>
+      <li><b>Your account:</b> name, email address, whether you’re a student or a business, an optional bio and profile picture. Your password is stored only as a one-way hash (argon2id), never as the password itself.</li>
+      <li><b>What you post:</b> listings (name, description, menu and prices, contact handle, area, pictures), reviews, messages, late fees a business adds, and reports.</li>
+      <li><b>Pictures:</b> we re-save every picture you upload, which removes hidden information such as the GPS location your phone may have stored in it.</li>
+      <li><b>Security information:</b> your IP address is used to stop people guessing passwords or flooding the site. It is shortened to a code before it is written to our security logs, and rate-limit records are deleted within a day.</li>
+      <li><b>Your location (only if you allow it):</b> if you press “use my location”, your browser shares a position rounded to about 1 km. It is kept in your browser to sort businesses by distance and sent with searches, but we never store it.</li>
+    </ul>
+    <p>We don’t collect payment details, we don’t use analytics or advertising trackers, and we don’t sell your data.</p>
+
+    <h2>Why we use it, and our legal basis</h2>
+    <ul>
+      <li><b>To run your account and the site</b> (sign-in, listings, messaging, reviews): necessary for our agreement with you (contract).</li>
+      <li><b>To keep the site safe</b> (rate limits, security logs, handling reports, removing abuse): our legitimate interest in protecting users and the service.</li>
+      <li><b>To show businesses a customer’s late-fee record</b> when that customer messages them: our legitimate interest in helping businesses avoid repeated no-shows. Only businesses you have messaged can see it.</li>
+      <li><b>Emails we must send</b> (confirming your email, password resets, security alerts): contract and legitimate interest. We don’t send marketing emails.</li>
+    </ul>
+
+    <h2>Who can see what</h2>
+    <ul>
+      <li>Listings, reviews (with the reviewer’s name) and business profiles are visible to everyone.</li>
+      <li>A student’s profile, including their late-fee record, is visible only to them and to businesses they have messaged.</li>
+      <li>Messages are visible only to the two people in the conversation. We may read a conversation if it is reported to us.</li>
+      <li>Your email address is never shown to other users.</li>
+    </ul>
+
+    <h2>Companies that process data for us</h2>
+    <p>We use these providers to run the site. They only process your data on our instructions:</p>
+    <ul>
+      <li><b>Vercel</b> (hosting, and picture storage with Vercel Blob). Our server runs in London.</li>
+      <li><b>Neon</b> (our database). <mark class="todo">[the region you chose for the database, e.g. London]</mark></li>
+      <li><b>Resend</b> (sending account emails).</li>
+      <li><b>Cloudflare Turnstile</b> (the “I’m human” check on sign-up, if switched on).</li>
+    </ul>
+    <p>Some of these are US companies. Where data leaves the UK it is protected by the safeguards UK law requires (the UK–US data bridge or the UK’s approved contract clauses).</p>
+
+    <h2>How long we keep it</h2>
+    <ul>
+      <li>Your account and what you post: until you delete your account.</li>
+      <li>Accounts whose email is never confirmed: deleted after 7 days.</li>
+      <li>Login sessions: 30 days. Email links: 24 hours (confirm email) or 30 minutes (password reset).</li>
+      <li>Pictures uploaded but never used: deleted after 2 days.</li>
+      <li>Security logs: kept by our host for a short time (<mark class="todo">[check your Vercel log retention, usually 1 to 30 days]</mark>).</li>
+      <li>Database backups: up to <mark class="todo">[your Neon backup window, e.g. 7 days]</mark> after deletion.</li>
+    </ul>
+
+    <h2 id="rights">Your rights</h2>
+    <p>You can ask to see, correct, delete or move your data, or object to how we use it. Two of these are built in: on your <a href="profile.html">profile</a>, “Your data” lets you <b>download everything we hold about you</b> and <b>delete your account</b>. For anything else, contact us using the details above.</p>
+    <p>If you’re unhappy with how we handle your data, you can complain to the Information Commissioner’s Office at <a href="https://ico.org.uk/make-a-complaint/" rel="noopener">ico.org.uk</a>.</p>
+
+    <h2 id="cookies">Cookies and browser storage</h2>
+    <p>We use one cookie, and only because the site can’t work without it, so we don’t need to ask first:</p>
+    <table class="ltable"><thead><tr><th>Name</th><th>What it does</th><th>How long</th></tr></thead><tbody>
+      <tr><td><code>__Host-board_sid</code></td><td>Keeps you logged in. Can’t be read by scripts on the page.</td><td>30 days, or until you log out</td></tr>
+    </tbody></table>
+    <p>We also keep a few small things in your browser’s storage, which never leave your device unless stated:</p>
+    <table class="ltable"><thead><tr><th>Name</th><th>What it does</th></tr></thead><tbody>
+      <tr><td><code>board.authed</code></td><td>Remembers that you’re probably logged in, so the page knows to check.</td></tr>
+      <tr><td><code>board.loc</code></td><td>Your rounded location, only if you chose to share it. Sent with searches to sort by distance.</td></tr>
+      <tr><td><code>board.draft</code></td><td>A message you started typing, until you send it.</td></tr>
+    </tbody></table>
+    <p>No analytics, advertising or tracking cookies are used. Fonts are served from our own site, not from Google.</p>
+
+    <h2>Age</h2>
+    <p>The Board is for people aged <mark class="todo">[18]</mark> and over.</p>
+
+    <h2>Changes</h2>
+    <p>If we change this notice we’ll update the date at the top, and tell you by email if the change is significant.</p>
+  </article>
+</main>
+
+<footer id="site-footer"></footer>
+<noscript><div class="wrap" style="padding-block:24px">The Board needs JavaScript.</div></noscript>
+
+<!-- Order matters: settings, demo backend (remove these two in production), API client, then the screens. -->
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/mock-backend.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-shell.js"></script>
+<script src="js/ui-auth.js"></script>
+<script src="js/ui-browse.js"></script>
+<script src="js/ui-register.js"></script>
+<script src="js/ui-detail.js"></script>
+<script src="js/ui-messages.js"></script>
+<script src="js/ui-dashboard.js"></script>
+<script src="js/ui-promo.js"></script>
+<script src="js/ui-profile.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -103,7 +103,7 @@ const API = (() => {
     async logout() { try { await post('/auth/logout'); } catch (_) {} setAuthed(null); },
     async verifyEmail(t) { return loggedIn(await post('/auth/verify', { token: t })); },
     resendVerification: email => post('/auth/resend-verification', { email }),
-    forgotPassword: email => post('/auth/forgot', { email }),
+    forgotPassword: (email, turnstileToken) => post('/auth/forgot', { email, turnstileToken }),
     async resetPassword(t, password) { return loggedIn(await post('/auth/reset', { token: t, password })); },
     async me() { const r = await get('/auth/me'); return r.user; },
 
@@ -117,6 +117,9 @@ const API = (() => {
     addLateFee: async (threadId, amount, minutes, as) => (await post('/threads/' + encodeURIComponent(threadId) + '/late-fee', { amount, minutes }, { as })).lateFee,
     setLateFee: async (id, status) => (await post('/late-fees/' + encodeURIComponent(id), { status })).lateFee,
     dashboard: () => get('/me/dashboard'),
+    authConfig: () => get('/auth/config'),
+    exportUrl: () => cfg.apiBase.replace(/\/$/, '') + '/me/export',
+    async deleteAccount(password) { await post('/me/delete', { password }); setAuthed(null); },
     async upgrade() { return (await post('/auth/upgrade')).user; },
     upload: (file, purpose) => request('POST', '/uploads', { file, purpose }),
 
