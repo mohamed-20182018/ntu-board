@@ -10,6 +10,7 @@
 <link rel="preload" href="fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="js/vendor/supabase-2.119.0.js" defer></script>
 <script src="js/home.js" defer></script>
+<script src="js/blast.js" defer></script>
 <style>
 /* fonts are served from this site (no third-party requests) */
 @font-face{font-family:"Unbounded";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/unbounded-latin-700-normal.woff2) format("woff2")}
@@ -380,6 +381,43 @@ textarea{resize:vertical;min-height:84px}
 .pc-pause{margin-left:auto;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 .pc-pause:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 @media (max-width:760px){.pc-slide{grid-template-columns:1fr}.pv{min-height:170px;border-right:0;border-bottom:2px solid var(--line)}.pv .av{bottom:-30px;left:18px}.pinfo{padding:40px 20px 20px}.pc{border-radius:28px}}
+
+/* ===== Blast requests ===== */
+.mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.mhead h2{font-size:20px;outline:none}
+.mtog{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:999px;overflow:hidden}
+.mtog.tri{grid-template-columns:1fr 1fr 1fr}
+.mtog button{background:var(--surface);color:var(--ink);border:0;padding:8px 6px;font:600 13px/1 inherit;cursor:pointer}
+.mtog button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.mtog button:focus-visible{outline:3px solid var(--pink);outline-offset:-3px}
+/* ===== Blasts ===== */
+.bsheet{max-width:560px}
+.bpts{border:2px solid var(--line);border-radius:18px;background:var(--surface);padding:14px 16px;margin:14px 0 0}
+.bpts b{font-size:15px}
+.bbar{height:10px;border:2px solid var(--line);border-radius:999px;background:var(--chip);overflow:hidden;margin:10px 0 8px}
+.bbar i{display:block;height:100%;background:var(--pink)}
+.bform{display:grid;gap:12px;margin-top:16px}
+.bform .f{margin:0}
+.brow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:480px){.brow{grid-template-columns:1fr}}
+.bcount{font:600 12px/1 var(--mono);color:var(--muted);text-align:right;margin-top:6px}
+.blist{display:grid;gap:12px;margin-top:16px}
+.bcard{border:2px solid var(--line);border-radius:18px;background:var(--surface);padding:14px 16px}
+.bcard.new{box-shadow:4px 4px 0 var(--pink)}
+.bcard p{margin:6px 0}
+.bcard .bmeta{font-size:12px;color:var(--muted);margin:0}
+.btag{display:inline-block;font:700 11px/1 var(--mono);letter-spacing:.05em;text-transform:uppercase;background:var(--pink);color:var(--onpop);border:2px solid var(--line);border-radius:999px;padding:4px 9px;margin-right:6px}
+.bmsg{font-size:15px;white-space:pre-wrap;word-break:break-word}
+.brep{border-left:4px solid var(--mint);padding:2px 0 2px 10px;margin:8px 0 0}
+.brep b{font-size:14px}
+.brep p{margin:2px 0;font-size:14px;word-break:break-word}
+.bempty{border:2px dashed var(--line);border-radius:18px;padding:18px;text-align:center;color:var(--muted);margin-top:16px}
+.bplace{display:flex;gap:8px;align-items:flex-end;margin-top:10px}.bplace .f{flex:1;min-width:0;margin:0}.bplace label{font-size:14px}
+.bnote{border:2px solid var(--line);border-radius:12px;background:var(--chip);padding:10px 12px;font-size:14px;margin-top:12px}
+.blastbtn{white-space:nowrap}
+@media (max-width:640px){.blastbtn{font-size:14px;padding:8px 0}}
+@media (max-width:400px){.nav{gap:6px}.authnav{gap:6px}.authnav .btn{padding:8px 11px}.pill{padding-left:12px}.logo{gap:7px}}
+@media (max-width:400px){.logo{font-size:16px}.pin{width:18px;height:18px}.setbtn{width:36px;height:36px}.authnav .btn{padding:7px 10px;font-size:14px}}
 </style>
 </head>
 <body>
@@ -391,6 +429,7 @@ textarea{resize:vertical;min-height:84px}
       <nav class="nav" aria-label="Main">
         <a class="l" href="#browse">Browse</a>
         <button class="l navbtn" type="button" id="open-rank">Rankings</button>
+        <button class="navbtn blastbtn" type="button" id="open-blast">Blast<span class="mbadge" id="blast-badge" hidden></span></button>
         <a class="l" href="#how">How it works</a>
         <span class="authnav" id="auth-nav"></span>
         <button class="btn pink listbtn" type="button" data-open-register>List a business</button>
