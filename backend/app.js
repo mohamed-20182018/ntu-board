@@ -33,9 +33,12 @@ async function avatarUrl(uploadId) {
   const r = await db.one('select url from uploads where id = $1', [uploadId]);
   return r ? r.url : null;
 }
+/* Admins: accounts whose confirmed email is in ADMIN_EMAILS (comma separated; falls back to ADMIN_EMAIL). */
+const adminEmails = () => String(process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+const isAdmin = u => !!(u && u.email_verified_at && adminEmails().includes(String(u.email).toLowerCase()));
 async function pubUser(u, self) {
   const out = { id: u.id, name: u.name, type: u.type, avatar: await avatarUrl(u.avatar_id), bio: u.bio || '', createdAt: iso(u.created_at) };
-  if (self) out.email = u.email; // an email address is only ever shown to its owner
+  if (self) { out.email = u.email; if (isAdmin(u)) out.admin = true; } // an email address is only ever shown to its owner
   return out;
 }
 async function userStats(uid) {
@@ -100,8 +103,8 @@ async function respTime(listingId) { return (await respTimes([listingId])).get(l
 
 async function getListing(lid, user) {
   const l = await db.one(LSEL + ' where l.id = $1', [str(lid, 80)]);
-  /* Removed listings are gone for everyone; pending ones only for their owner. */
-  need(l && (l.status === 'live' || (l.status === 'pending' && user && l.owner_id === user.id)), 404, 'not_found', 'That listing does not exist.');
+  /* Removed listings are gone for everyone; pending ones only for their owner (and admins, who approve them). */
+  need(l && (l.status === 'live' || (l.status === 'pending' && user && (l.owner_id === user.id || isAdmin(user)))), 404, 'not_found', 'That listing does not exist.');
   return l;
 }
 async function detail(l) {
@@ -691,6 +694,54 @@ route('POST', '/me/delete', async c => {
   later(emails.accountDeleted(u.email, u.name));
   audit('account_deleted', { user: u.id, ip });
   return { status: 204, headers: { 'Set-Cookie': sec.clearCookie() } };
+});
+
+/* ---------------- admin: approve listings, read reports ---------------- */
+/* Anyone else gets a plain 404, so the admin area doesn't advertise itself. */
+const admin = user => { need(isAdmin(user), 404, 'not_found', 'No such endpoint.'); return user; };
+route('GET', '/admin/queue', async c => {
+  admin(c.user);
+  const pending = await db.q(LSEL + " where l.status = 'pending' order by l.created_at", []);
+  const owners = {};
+  for (const id of [...new Set(pending.map(l => l.owner_id).filter(Boolean))]) {
+    const o = await db.one('select id, name, email from users where id = $1', [id]);
+    if (o) owners[id] = { name: o.name, email: o.email };
+  }
+  const reports = await db.q(`select r.id, r.reason, r.created_at, r.thread_id, l.id as listing_id, l.name as listing_name, u.name as reporter_name
+      from reports r left join threads t on t.id = r.thread_id left join listings l on l.id = t.listing_id
+      left join users u on u.id = r.reporter_id order by r.created_at desc limit 50`);
+  const live = await db.one("select count(*)::int as c from listings where status = 'live' and example = false");
+  return { body: {
+    pending: pending.map(l => Object.assign(summary(l), { createdAt: iso(l.created_at), owner: owners[l.owner_id] || null })),
+    reports: reports.map(r => ({ id: r.id, reason: r.reason, createdAt: iso(r.created_at), threadId: r.thread_id, listingId: r.listing_id, listingName: r.listing_name, reporterName: r.reporter_name })),
+    liveCount: live.c
+  } };
+});
+route('GET', '/admin/reports/:id', async c => {
+  admin(c.user);
+  const r = await db.one('select thread_id from reports where id = $1', [str(c.p[0], 60)]);
+  need(r, 404, 'not_found', 'That report does not exist.');
+  const msgs = await db.q(`select m.sender, m.text, m.created_at from messages m where m.thread_id = $1 order by m.seq desc limit 40`, [r.thread_id]);
+  audit('admin_read_report', { user: c.user.id, report: c.p[0] });
+  return { body: { messages: msgs.reverse().map(m => ({ from: m.sender, text: m.text, createdAt: iso(m.created_at) })) } };
+});
+route('POST', '/admin/listings/:id', async c => {
+  const u = admin(c.user), lid = str(c.p[0], 80);
+  const status = str(c.b.status, 10);
+  need(['live', 'removed', 'pending'].includes(status), 400, 'validation_failed', 'status must be live, removed or pending.');
+  const l = await db.one('select id, name, owner_id from listings where id = $1', [lid]);
+  need(l, 404, 'not_found', 'That listing does not exist.');
+  const sets = ['status = $2'], args = [lid, status];
+  if (typeof c.b.promoted === 'boolean') { sets.push('promoted = $3'); args.push(c.b.promoted); }
+  await db.q(`update listings set ${sets.join(', ')} where id = $1`, args);
+  audit('admin_listing_status', { user: u.id, listing: lid, status, promoted: c.b.promoted });
+  return { body: { id: lid, status } };
+});
+route('POST', '/admin/reports/:id/close', async c => {
+  const u = admin(c.user);
+  await db.q('delete from reports where id = $1', [str(c.p[0], 60)]);
+  audit('admin_report_closed', { user: u.id, report: c.p[0] });
+  return { status: 204 };
 });
 
 /* Pictures uploaded but never used (for example a listing form that was abandoned) are removed after two days. */

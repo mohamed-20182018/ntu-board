@@ -191,6 +191,12 @@ const API = (() => {
     completeAppointment: async (id, as) => (await post('/threads/' + encodeURIComponent(id) + '/complete', null, { as })).thread,
     report: (id, reason, as) => post('/threads/' + encodeURIComponent(id) + '/report', { reason }, { as }),
 
+    /* admin only (the server answers 404 to everyone else) */
+    adminQueue: () => get('/admin/queue'),
+    adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
+    adminReport: id => get('/admin/reports/' + encodeURIComponent(id)),
+    adminCloseReport: id => post('/admin/reports/' + encodeURIComponent(id) + '/close'),
+
     demoAppointment: listingId => post('/demo/appointments', { listingId })   // mock only
   };
 })();

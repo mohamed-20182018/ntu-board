@@ -1187,3 +1187,25 @@ footer{margin-top:64px;padding-block:28px 32px}
 @media (max-width:560px){.lanes{flex-wrap:nowrap}.lane{padding:9px 12px}.lane h3{font-size:15px;gap:8px}}
 .pc .pv img,.card.pwide .pv img{inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px)}
 @media (max-width:560px){.tiles{grid-template-columns:1fr 1fr;gap:14px}.tile{min-height:0;padding:26px 14px 14px}.tile b{font-size:17px}.tile .tsub{font-size:13px}}
+
+/* hidden must win over display rules like .notice{display:flex} */
+[hidden]{display:none!important}
+
+/* ===== Admin page ===== */
+.admin{display:grid;gap:36px;padding-top:12px;padding-bottom:24px}
+.admin section{display:grid;gap:16px}
+.adh{font-size:22px;display:flex;align-items:center;gap:10px}
+.adn{font-size:13px;font-weight:600;min-width:26px;padding:3px 8px;border-radius:999px;background:var(--surface);text-align:center}
+.adrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:start;padding:30px 26px 22px}
+.adrow h3{font-size:19px}
+.adrow p{margin:6px 0 0;max-width:72ch}
+.admeta{color:var(--muted);font-size:14px}
+.adrow-act{display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:150px}
+.adphotos{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.adphotos img{width:96px;height:96px;object-fit:cover;border-radius:6px}
+.admsgs{margin-top:12px;padding:12px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--chip);max-height:280px;overflow:auto}
+.admsgs p{margin:0 0 6px;font-size:14px}
+.adempty{padding:34px 26px 26px;display:grid;justify-items:start;gap:12px}
+.adempty p{margin:0}
+.adfoot{margin:0}
+@media (max-width:640px){.adrow{grid-template-columns:1fr}.adrow-act{flex-direction:row;flex-wrap:wrap;min-width:0}}

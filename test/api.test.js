@@ -535,3 +535,35 @@ test('another site cannot trigger the data download', async () => {
   assert.equal(r.status, 403);
   assert.equal((await u.req('GET', '/me/export', undefined, { headers: { 'Sec-Fetch-Site': 'same-origin' } })).status, 200);
 });
+
+test('only admins can see the approval queue, and approving makes a listing public', async () => {
+  process.env.LISTING_APPROVAL = '1';
+  const adminUser = await newUser('student', 'Site Admin');
+  process.env.ADMIN_EMAILS = 'someone-else@example.com, ' + adminUser.email.toUpperCase();
+  try {
+    const biz = await newUser('business', 'Pending Owner');
+    const made = await biz.post('/listings', { kind: 'services', name: 'Waiting Cuts', cat: 'Hair', sub: 'Barbers', area: 'Lenton', desc: 'Fades.', contact: '@waiting', menu: [] });
+    assert.equal(made.status, 201); assert.equal(made.body.listing.status, 'pending');
+    const lid = made.body.listing.id;
+
+    const stranger = await newUser();
+    assert.equal((await stranger.get('/admin/queue')).status, 404, 'non-admins get a plain 404');
+    assert.equal((await client().get('/admin/queue')).status, 404);
+    assert.equal((await stranger.post('/admin/listings/' + lid, { status: 'live' })).status, 404);
+    assert.equal((await stranger.get('/listings/' + lid)).status, 404, 'pending listings stay hidden from the public');
+    assert.equal((await stranger.get('/auth/me')).body.user.admin, undefined);
+
+    assert.equal((await adminUser.get('/auth/me')).body.user.admin, true);
+    const q = await adminUser.get('/admin/queue');
+    assert.equal(q.status, 200);
+    const row = q.body.pending.find(x => x.id === lid);
+    assert.ok(row); assert.equal(row.owner.email, biz.email);
+    assert.equal((await adminUser.get('/listings/' + lid)).status, 200, 'admins can preview pending listings');
+
+    assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'nonsense' })).status, 400);
+    assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'live' })).status, 200);
+    assert.equal((await stranger.get('/listings/' + lid)).status, 200, 'approved listings are public');
+    assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'removed' })).status, 200);
+    assert.equal((await stranger.get('/listings/' + lid)).status, 404);
+  } finally { delete process.env.LISTING_APPROVAL; delete process.env.ADMIN_EMAILS; }
+});
