@@ -21,8 +21,11 @@
       <button class="menu-t" type="button" id="menu-t" aria-expanded="false" aria-controls="nav" aria-label="Menu">${ARROW}</button>
     </div>
   </div>
-</header>
-<div class="marquee" role="region" aria-labelledby="mq-h"><h2 class="mq-label" id="mq-h">Top businesses this week</h2><ol class="sr" id="top-sr"></ol><div class="mq-scroll" aria-hidden="true"><div class="track" id="track"></div></div></div>`;
+</header>`;
+  /* The top businesses strip: under the header on every page, unless the page has a #mq-slot for it (the home page puts it under the featured notes). */
+  const MQ='<div class="marquee" role="region" aria-labelledby="mq-h"><h2 class="mq-label" id="mq-h">Top businesses this week</h2><ol class="sr" id="top-sr"></ol><div class="mq-scroll" aria-hidden="true"><div class="track" id="track"></div></div></div>';
+  const slot=document.getElementById('mq-slot');
+  if(slot)slot.outerHTML=MQ;else document.getElementById('site-header').insertAdjacentHTML('afterend',MQ);
 
   document.getElementById('site-footer').outerHTML=`<footer id="site-footer">
   <div class="wrap">
