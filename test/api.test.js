@@ -582,3 +582,24 @@ test('rankings: this week counts only recent reviews, all time uses a weighted r
   assert.ok(hair.body.items.length > 0 && hair.body.items.every(x => x.cat === 'Hair'));
   assert.equal((await c.get('/rankings?period=nonsense')).body.period, 'week');
 });
+
+test('admins can add and remove the example businesses on a real database; nobody else can', async () => {
+  const { seed } = require('../backend/seed');
+  const adminUser = await newUser('student', 'Examples Admin');
+  process.env.ADMIN_EMAILS = adminUser.email;
+  try {
+    assert.equal((await (await newUser()).post('/admin/examples', { action: 'add' })).status, 404);
+    const before = (await adminUser.get('/admin/examples')).body.count;
+    assert.ok(before > 0, 'the test database starts with examples');
+    const rm = await adminUser.post('/admin/examples', { action: 'remove' });
+    assert.equal(rm.status, 200); assert.equal(rm.body.count, 0);
+    assert.equal((await client().get('/listings/svc_fade-theory')).status, 404);
+    process.env.DATABASE_URL = 'postgres://pretend-real/db';
+    try { await assert.rejects(() => seed(), /never added to a real database/); } finally { delete process.env.DATABASE_URL; }
+    const add = await adminUser.post('/admin/examples', { action: 'add' });
+    assert.equal(add.status, 200); assert.equal(add.body.count, before);
+    const l = (await client().get('/listings/svc_fade-theory')).body.listing;
+    assert.equal(l.example, true); assert.ok(l.photos.length && l.avatar);
+    assert.equal((await adminUser.post('/admin/examples', { action: 'nope' })).status, 400);
+  } finally { delete process.env.ADMIN_EMAILS; }
+});

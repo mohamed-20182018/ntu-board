@@ -1,6 +1,6 @@
 /* Admin page (admin.html): approve or remove listings that are waiting, and read reports.
    Only accounts in ADMIN_EMAILS see anything; the server checks this on every request. */
-const AD={queue:null,open:{}};
+const AD={queue:null,open:{},ex:null};
 function adminRow(l){
   const o=l.owner,ph=l.photos||[];
   return `<article class="paper adrow" data-id="${esc(l.id)}">
@@ -43,18 +43,34 @@ function drawAdmin(){
       ${q.pending.length?q.pending.map(adminRow).join(''):'<div class="paper adempty"><p>Nothing to approve. New listings appear here before anyone else can see them.</p></div>'}</section>
     <section aria-labelledby="ad-r"><h2 id="ad-r" class="adh">Reports <span class="adn">${q.reports.length}</span></h2>
       ${q.reports.length?q.reports.map(reportRow).join(''):'<div class="paper adempty"><p>No open reports.</p></div>'}</section>
+    <section aria-labelledby="ad-t"><h2 id="ad-t" class="adh">Test data</h2>
+      <div class="paper adrow"><div class="adrow-main">
+        <h3>Example businesses</h3>
+        <p>${AD.ex==null?'…':AD.ex?`${AD.ex} example listing${AD.ex===1?' is':'s are'} on the Board, with made-up reviews. They’re labelled “Example”.`:'None on the Board.'}</p>
+        <p class="admeta">For trying the site out before launch. <b>Remove them before real students use the Board</b>: made-up reviews shown to real customers are against UK consumer law.</p>
+      </div><div class="adrow-act">
+        ${AD.ex?'<button class="btn ghost sm" type="button" data-ex="remove">Remove examples</button>':'<button class="btn sm" type="button" data-ex="add">Add example businesses</button>'}
+      </div></div></section>
     <p class="admeta adfoot">${q.liveCount} live listing${q.liveCount===1?'':'s'} on the Board.</p>`;
 }
 async function loadAdmin(){
   if(document.body.dataset.page!=='admin')return;
   AD.queue=null;drawAdmin();
   if(!USER||!USER.admin)return;
-  try{AD.queue=await API.adminQueue();drawAdmin()}
+  try{const [q,ex]=await Promise.all([API.adminQueue(),API.adminExamples()]);AD.queue=q;AD.ex=ex.count;drawAdmin()}
   catch(e){$('admin').innerHTML=`<div class="paper adempty" role="alert"><p>${esc(errMsg(e))}</p><button class="btn ghost" type="button" data-ad-retry>Try again</button></div>`}
 }
 if(document.body.dataset.page==='admin'){
   $('admin').addEventListener('click',async e=>{
     if(e.target.closest('[data-ad-retry]')){loadAdmin();return}
+    const x=e.target.closest('[data-ex]');
+    if(x){
+      if(x.dataset.ex==='remove'&&!confirm('Remove all example businesses and their reviews?'))return;
+      const done=busy(x,x.dataset.ex==='add'?'Adding…':'Removing…');
+      try{const r=await API.adminSetExamples(x.dataset.ex);AD.ex=r.count;drawAdmin();say(x.dataset.ex==='add'?'Example businesses added':'Example businesses removed')}
+      catch(err){done();say(errMsg(err))}
+      return;
+    }
     const a=e.target.closest('[data-ad]');
     if(a){
       const row=a.closest('[data-id]'),id=row.dataset.id,st=a.dataset.ad;

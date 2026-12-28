@@ -760,6 +760,21 @@ route('POST', '/admin/listings/:id', async c => {
   audit('admin_listing_status', { user: u.id, listing: lid, status, promoted: c.b.promoted });
   return { body: { id: lid, status } };
 });
+/* Test data: add or remove the example businesses (labelled Example, made-up reviews) for trying the site before launch. */
+route('GET', '/admin/examples', async c => {
+  admin(c.user);
+  const r = await db.one('select count(*)::int as c from listings where example = true');
+  return { body: { count: r.c } };
+});
+route('POST', '/admin/examples', async c => {
+  const u = admin(c.user), { seed, removeExamples } = require('./seed');
+  const action = str(c.b.action, 10);
+  need(['add', 'remove'].includes(action), 400, 'validation_failed', 'action must be add or remove.');
+  const out = action === 'add' ? await seed({ testData: true }) : await removeExamples();
+  audit('admin_examples', { user: u.id, action });
+  const r = await db.one('select count(*)::int as c from listings where example = true');
+  return { body: Object.assign(out, { count: r.c }) };
+});
 route('POST', '/admin/reports/:id/close', async c => {
   const u = admin(c.user);
   await db.q('delete from reports where id = $1', [str(c.p[0], 60)]);

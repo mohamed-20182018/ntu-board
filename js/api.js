@@ -197,6 +197,8 @@ const API = (() => {
     adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
     adminReport: id => get('/admin/reports/' + encodeURIComponent(id)),
     adminCloseReport: id => post('/admin/reports/' + encodeURIComponent(id) + '/close'),
+    adminExamples: () => get('/admin/examples'),
+    adminSetExamples: action => post('/admin/examples', { action }),
 
     demoAppointment: listingId => post('/demo/appointments', { listingId })   // mock only
   };

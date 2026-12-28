@@ -35,12 +35,20 @@ async function seed(opts) {
   opts = opts || {};
   /* The example listings come with made-up reviews. Showing those to real students would be fake reviews
      (banned under the UK's DMCC Act 2024), so they are only ever added to a local database. */
-  if (process.env.APP_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL) {
+  /* opts.testData: an admin added them on purpose from the Admin page ("Test data"), before launch, to try the
+     site out. They stay labelled Example and are removed with removeExamples(). Demo accounts are never made then. */
+  const real = !!(process.env.APP_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL);
+  if (real && !opts.testData) {
     throw new Error('Example listings (with made-up reviews) are only for local testing and are never added to a real database.');
   }
-  const demo = opts.demo !== undefined ? opts.demo : !(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-  const have = await db.one('select count(*)::int as c from listings');
-  if (have.c > 0) { await addExamplePhotos(); return { skipped: true }; }
+  const demo = opts.testData ? false : (opts.demo !== undefined ? opts.demo : !real);
+  if (opts.testData) {
+    const ex = await db.one('select count(*)::int as c from listings where example = true');
+    if (ex.c > 0) { await addExamplePhotos(); return { skipped: true }; }
+  } else {
+    const have = await db.one('select count(*)::int as c from listings');
+    if (have.c > 0) { await addExamplePhotos(); return { skipped: true }; }
+  }
   const now = Date.now();
   const at = ms => new Date(now - ms).toISOString();
 
@@ -94,7 +102,14 @@ async function seed(opts) {
   return { skipped: false, demo };
 }
 
-module.exports = { seed };
+/* Removes every example listing (with its reviews, chats and pictures) and nothing else. */
+async function removeExamples() {
+  const r = await db.q('delete from listings where example = true returning id');
+  await db.q("delete from uploads where id like 'up_ex_%'");
+  return { removed: r.length };
+}
+
+module.exports = { seed, removeExamples };
 
 if (require.main === module) {
   seed().then(async r => {
