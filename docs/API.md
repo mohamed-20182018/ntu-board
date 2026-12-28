@@ -123,7 +123,7 @@ Every non-2xx response has this body:
 
 `GET /promoted?category=&sub=&lat=&lng=&limit=6&fill=true` returns `{ "items": [ListingSummary + distanceKm] }`, the paid "Sponsored" businesses for the home page spotlight. Ones matching the student's category/type come first (nearest first when `lat`/`lng` are sent). With `fill=true`, top up with other sponsored businesses when too few match, so the spotlight always has a few to slide through. Each ListingSummary also has `promoted: true|false`.
 
-`GET /top` returns `{ "items": [ { "id": "...", "name": "..." } ] }`. The "Top businesses this week" strip, up to 8, best first. Rank however you like (reviews in the last 7 days, views, ratings).
+`GET /top` returns `{ "items": [ { "id": "...", "name": "...", "cat": "Hair", "rating": 4.7, "reviewCount": 3 } ] }` (`rating` is null with no reviews). The "Top businesses this week" strip, up to 8, best first. Rank however you like (reviews in the last 7 days, views, ratings).
 
 ### Auth
 | | |

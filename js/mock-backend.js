@@ -56,6 +56,9 @@
         for (const x of SEED[kind]) {
           const l = Object.assign({ avatarId: null, photoIds: [], policy: null, menu: [], sections: [], sub: null }, x);
           l.kind = kind; l.status = 'live'; l.example = true; l.ownerId = x.name === 'Fade Theory' ? 'u_owner' : 'u_seed'; l.createdAt = new Date(now - (1000 - order++) * 1000).toISOString();
+          /* placeholder pictures for the examples (img/examples/), stored like uploads so they show everywhere a real photo would */
+          (l.photos || []).forEach((url, i) => { const id = 'up_ex_' + l.id + '_' + i; s.uploads[id] = { url, ownerId: l.ownerId, purpose: 'photo' }; l.photoIds.push(id); });
+          delete l.photos;
           const revs = l.reviews || []; delete l.reviews;
           revs.forEach((r, i) => s.reviews.push({ id: rid('r'), listingId: l.id, userId: null, rating: r.rating, text: r.text, author: r.author, createdAt: new Date(now - r.ageDays * DAY - i * 3600000).toISOString(), verified: true, example: true }));
           s.listings.push(l);
@@ -291,7 +294,7 @@
     }
     _top() {
       const items = this.s.listings.filter(l => l.kind === 'services' && l.status === 'live').map(l => ({ l, st: this._stats(l) }))
-        .sort((a, b) => (b.st.avg || 0) - (a.st.avg || 0) || b.st.count - a.st.count).slice(0, 8).map(x => ({ id: x.l.id, name: x.l.name }));
+        .sort((a, b) => (b.st.avg || 0) - (a.st.avg || 0) || b.st.count - a.st.count).slice(0, 8).map(x => ({ id: x.l.id, name: x.l.name, cat: x.l.cat, rating: x.st.avg == null ? null : Math.round(x.st.avg * 10) / 10, reviewCount: x.st.count }));
       return { items };
     }
     _list(q) {

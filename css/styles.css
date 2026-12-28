@@ -768,3 +768,93 @@ mark.todo{background:var(--butter);color:var(--onpop);padding:0 4px;border-radiu
 .flinks{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0}
 .flinks a{font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
 .flinks a[aria-current="page"]{text-decoration-thickness:3px;text-decoration-color:var(--pink)}
+
+/* ===== Notice board look: sticky notes for the top strip, the hero and the category tiles; quieter cards =====
+   Notes stay paper-coloured in dark mode (paper doesn't change colour at night), so their text is always dark. */
+:root{
+  --felt:#34413C; --paper-ink:#2B2621; --paper-muted:#5E554B;
+  --note-y:#FAE6A0; --note-p:#F6CDD8; --note-g:#CFE8D8; --note-b:#D0E1F2; --note-o:#F7D5BC; --note-l:#DDD6F3;
+  --rule:color-mix(in srgb,var(--ink) 15%,transparent);
+  --lift:0 1px 2px rgba(23,19,31,.07),0 10px 22px -16px rgba(23,19,31,.4);
+  --lift-hi:0 2px 4px rgba(23,19,31,.08),0 18px 30px -18px rgba(23,19,31,.5);
+  --note-shadow:0 1px 1px rgba(40,30,20,.16),0 12px 16px -10px rgba(40,30,20,.5);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--felt:#202826;--lift:0 1px 2px rgba(0,0,0,.4),0 12px 24px -14px rgba(0,0,0,.8);--lift-hi:0 2px 4px rgba(0,0,0,.5),0 20px 32px -16px rgba(0,0,0,.9);--note-shadow:0 1px 1px rgba(0,0,0,.4),0 12px 18px -10px rgba(0,0,0,.85)}
+}
+:root[data-theme="dark"]{--felt:#202826;--lift:0 1px 2px rgba(0,0,0,.4),0 12px 24px -14px rgba(0,0,0,.8);--lift-hi:0 2px 4px rgba(0,0,0,.5),0 20px 32px -16px rgba(0,0,0,.9);--note-shadow:0 1px 1px rgba(0,0,0,.4),0 12px 18px -10px rgba(0,0,0,.85)}
+
+.note,.tile{--paper:var(--note-l)}
+.note[data-cat="Hair"],.tile[data-cat="Hair"]{--paper:var(--note-p)}
+.note[data-cat="Nails"],.tile[data-cat="Nails"]{--paper:var(--note-y)}
+.note[data-cat="Food"],.tile[data-cat="Food"]{--paper:var(--note-g)}
+.note[data-cat="Photography"],.tile[data-cat="Photography"]{--paper:var(--note-o)}
+
+/* the drawing pin on every note */
+.note::before,.tile .pin{content:"";position:absolute;top:7px;left:50%;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 32%,#FF9CBD 0 18%,var(--pink) 46%,#A8204F 100%);box-shadow:0 2px 2px rgba(0,0,0,.35)}
+
+/* Top businesses: notes pinned to a felt strip */
+.marquee{align-items:center;border-block:0;background-color:var(--felt);background-image:radial-gradient(rgba(255,255,255,.045) 1px,transparent 1.2px);background-size:5px 5px;
+  box-shadow:inset 0 8px 12px -10px rgba(0,0,0,.55),inset 0 -8px 12px -10px rgba(0,0,0,.55)}
+.mq-label{align-self:stretch;margin:0;max-width:150px;white-space:normal;line-height:1.25;padding:0 22px;background:none;color:#F2EFE7;font-family:var(--body);font-weight:700;font-size:15px;letter-spacing:0;border-right:1px solid rgba(255,255,255,.14)}
+.track{gap:20px;padding:22px 10px 24px;font-family:var(--body);font-weight:400;font-size:14px;animation-duration:70s}
+.track span::after{content:none}
+.marquee:hover .track{animation-play-state:paused}
+.note{position:relative;flex:none;display:flex!important;flex-direction:column;align-items:flex-start;gap:5px;width:172px;padding:22px 14px 13px;background:var(--paper);color:var(--paper-ink);border-radius:2px;box-shadow:var(--note-shadow);transform:rotate(var(--tilt,0deg))}
+.note b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px;line-height:1.2}
+.note .nr{gap:5px;color:var(--paper-muted);font-size:13px;font-variant-numeric:tabular-nums}
+.note .stars{display:inline-flex;color:#B07A12}
+.note small{font-size:12px}
+
+/* Hero notes */
+.sticker{border:0;border-radius:2px;padding:20px 16px 12px;position:relative;font-family:var(--body);font-weight:600;font-size:14px;color:var(--paper-ink);box-shadow:var(--note-shadow)}
+.sticker::before{content:"";position:absolute;top:6px;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#FF9CBD 0 18%,var(--pink) 46%,#A8204F 100%);box-shadow:0 2px 2px rgba(0,0,0,.35)}
+.sticker.a{background:var(--note-g);transform:rotate(3deg)}
+.sticker.b{background:var(--note-y);transform:rotate(-2.5deg)}
+.sticker.c{background:var(--note-b);transform:rotate(1.5deg)}
+
+/* Category tiles as sticky notes */
+.tiles{gap:22px;margin-top:36px}
+.tile{position:relative;gap:8px;min-height:150px;padding:30px 20px 18px;border:0;border-radius:2px;background:var(--paper);color:var(--paper-ink);box-shadow:var(--note-shadow);transform:rotate(var(--tilt,0deg));transition:transform .18s ease,box-shadow .18s ease}
+.tile:hover{transform:rotate(0deg) translateY(-3px);box-shadow:0 1px 1px rgba(40,30,20,.16),0 20px 24px -14px rgba(40,30,20,.55)}
+.tile svg{opacity:.7;margin-bottom:6px}
+.tile b{font-size:19px}
+.tile .tsub{font-size:14px;line-height:1.35;color:var(--paper-muted)}
+.tile[aria-pressed="true"]{transform:rotate(0deg);outline:2px solid var(--ink);outline-offset:5px}
+.tile:focus-visible{outline:3px solid var(--pink);outline-offset:5px}
+
+/* Quieter surfaces: thin rules and soft shadows instead of thick outlines and offset shadows */
+.search{border:1px solid var(--rule);box-shadow:var(--lift)}
+.lanes{gap:14px}
+.lane{border:1px solid var(--rule);border-radius:10px;box-shadow:none;transition:background .12s,border-color .12s}
+.lane:hover{transform:none;box-shadow:none;border-color:var(--ink)}
+.lane[aria-selected="true"]{transform:none;background:var(--surface);color:var(--ink);border-color:var(--ink);box-shadow:inset 0 -3px 0 var(--ink)}
+.lane[aria-selected="true"] p{color:var(--muted)}
+.card,.pcard{border:1px solid var(--rule);border-radius:10px;box-shadow:var(--lift)}
+.card:has(.cardlink):hover,.pcard:hover{transform:translateY(-2px);box-shadow:var(--lift-hi)}
+.card-head{border-bottom:0}
+.card-head.has-photo{height:180px}
+.ex{top:10px;right:10px;font-family:var(--body);font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;background:rgba(255,255,255,.94);border:0;border-radius:4px;padding:3px 8px}
+.cat{font-family:var(--body);font-size:13px;letter-spacing:0;text-transform:none}
+.svc{background:var(--chip);color:var(--ink);border-radius:4px;font-weight:600}
+.av{border:2px solid var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.contact{border-top:1px solid var(--rule)}
+.copy{border:1px solid var(--rule);border-radius:6px}
+.pc{border:1px solid var(--rule);border-radius:12px;box-shadow:var(--lift)}
+.pc .pv{border-right:1px solid var(--rule)}
+.pc-nav{border-top:1px solid var(--rule)}
+.card.pwide{border:1px solid var(--rule);box-shadow:var(--lift)}
+.card.pwide .pv{border-right:1px solid var(--rule)}
+@media (max-width:700px){.card.pwide .pv{border-right:0;border-bottom:1px solid var(--rule)}}
+@media (max-width:640px){
+  .mq-label{max-width:96px;padding:0 14px;font-size:13px}
+  .note{width:150px;padding:20px 12px 11px}
+  .tiles{gap:16px}
+  .tile{min-height:128px;padding:28px 16px 14px}
+}
+@media (prefers-reduced-motion:reduce){.tile{transition:none}.tile:hover{transform:rotate(var(--tilt,0deg))}}
+.card .who{z-index:3}
+.track .note{align-items:center;text-align:center}
+.card h3,.pcard h3,.pinfo h3,.pc .pinfo h3{font-family:var(--body);font-weight:700;letter-spacing:-.015em}
+.ex{box-shadow:0 1px 3px rgba(0,0,0,.25)}

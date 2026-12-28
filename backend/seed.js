@@ -13,6 +13,20 @@ const SEED = require('../js/seed.js');
 
 const DAY = 86400000;
 
+/* Placeholder pictures (img/examples/) for example listings that have none yet. Also fixes up a database seeded before they existed. */
+async function addExamplePhotos() {
+  for (const x of SEED.services || []) {
+    const ids = (x.photos || []).map((_, i) => 'up_ex_' + x.id + '_' + i);
+    if (!ids.length) continue;
+    const l = await db.one("select photo_ids from listings where id = $1 and example = true and photo_ids = '[]'::jsonb", [x.id]);
+    if (!l) continue;
+    for (let i = 0; i < ids.length; i++) {
+      await db.q("insert into uploads (id, owner_id, purpose, url) values ($1, null, 'photo', $2) on conflict do nothing", [ids[i], x.photos[i]]);
+    }
+    await db.q('update listings set photo_ids = $2::jsonb where id = $1', [x.id, JSON.stringify(ids)]);
+  }
+}
+
 async function seed(opts) {
   opts = opts || {};
   /* The example listings come with made-up reviews. Showing those to real students would be fake reviews
@@ -22,7 +36,7 @@ async function seed(opts) {
   }
   const demo = opts.demo !== undefined ? opts.demo : !(process.env.DATABASE_URL || process.env.POSTGRES_URL);
   const have = await db.one('select count(*)::int as c from listings');
-  if (have.c > 0) return { skipped: true };
+  if (have.c > 0) { await addExamplePhotos(); return { skipped: true }; }
   const now = Date.now();
   const at = ms => new Date(now - ms).toISOString();
 
@@ -57,6 +71,7 @@ async function seed(opts) {
       }
     }
   }
+  await addExamplePhotos();
 
   if (demo) {
     const fade = 'svc_fade-theory', mins = m => at(m * 60000);

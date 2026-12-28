@@ -9,14 +9,17 @@ const B={sort:'',minRating:0,facets:{},tab:'services',cat:null,sub:null,term:'',
 async function loadTop(){
   if(!onHome)return;
   try{
-    const r=await API.top(),names=r.items.map(x=>x.name);
-    if(!names.length){$$('track').parentElement.parentElement.hidden=true;return}
-    $$('track').innerHTML=names.concat(names,names,names).map(w=>`<span>${esc(w)}</span>`).join('');
+    const items=(await API.top()).items;
+    if(!items.length){$$('track').parentElement.parentElement.hidden=true;return}
+    const rated=x=>x.rating!=null&&x.reviewCount;
+    /* sticky notes, repeated so the loop has no gap; the strip is hidden from screen readers, which get the list below instead */
+    $$('track').innerHTML=items.concat(items,items,items).map((x,i)=>`<span class="note" data-cat="${esc(x.cat||'Other')}" style="--tilt:${[-2.2,1.4,-0.8,2,-1.5][i%5]}deg"><b>${esc(x.name)}</b><span class="nr">${rated(x)?`${stars(x.rating,12)}${x.rating.toFixed(1)}<small>(${x.reviewCount})</small>`:'New on the Board'}</span></span>`).join('');
+    $$('top-sr').innerHTML=items.map(x=>`<li>${esc(x.name)}${rated(x)?`, rated ${x.rating.toFixed(1)} from ${x.reviewCount} review${x.reviewCount>1?'s':''}`:''}</li>`).join('');
   }catch(_){$$('track').parentElement.parentElement.hidden=true}
 }
 
 /* ---------- tiles + tabs ---------- */
-$$('tiles').innerHTML=TILES.map(t=>`<button class="tile" type="button" data-cat="${t}" aria-pressed="false" style="background:${CAT[t].c}">${svg(ICONS[CAT[t].i],34,2)}<b>${t}</b></button>`).join('');
+$$('tiles').innerHTML=TILES.map((t,i)=>`<button class="tile" type="button" data-cat="${t}" aria-pressed="false" style="--tilt:${[-1.4,1,-0.6,1.3][i%4]}deg"><span class="pin" aria-hidden="true"></span>${svg(ICONS[CAT[t].i],26,1.8)}<b>${t}</b><span class="tsub">${esc((SUBS[t]||[]).join(', '))}</span></button>`).join('');
 $$('tiles').addEventListener('click',e=>{
   const b=e.target.closest('.tile');if(!b)return;
   B.cat=(B.cat===b.dataset.cat)?null:b.dataset.cat;B.sub=null;

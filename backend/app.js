@@ -135,7 +135,7 @@ async function promoted(q) {
 }
 async function top() {
   const items = (await liveServices()).sort((a, b) => (n(b.review_avg) || 0) - (n(a.review_avg) || 0) || (b.review_count - a.review_count))
-    .slice(0, 8).map(l => ({ id: l.id, name: l.name }));
+    .slice(0, 8).map(l => ({ id: l.id, name: l.name, cat: l.cat, rating: round1(n(l.review_avg)), reviewCount: l.review_count || 0 }));
   return { items };
 }
 async function list(q) {
