@@ -71,7 +71,7 @@ function cardHTML(it){
     ?`<div class="card-head has-photo"><button class="shot" type="button" data-lb="${esc(it.id)}" aria-label="View ${ph.length} photo${ph.length>1?'s':''} of ${esc(it.name)}"><img src="${esc(ph[0])}" alt="" decoding="async" loading="lazy"></button>${ph.length>1?`<span class="pc">1/${ph.length}</span>`:''}${tagEl}</div>`
     :`<div class="card-head" style="background:${h.bg}">${svg(h.icon,44,1.7)}${tagEl}</div>`;
   const n=it.reviewCount||0;
-  return `<article class="card" data-cat="${esc(it.cat||'Other')}">
+  return `<article class="card">
     ${head}
     <div class="card-body">
       ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div>`:`<span class="cat">${esc(it.cat)}</span>`}

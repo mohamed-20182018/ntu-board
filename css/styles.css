@@ -1478,7 +1478,7 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 .menu-t{background:var(--btn-kraft);color:var(--btn-kraft-ink);border:1.5px solid var(--btn-kraft-line);border-radius:10px;box-shadow:none}
 .filters .typebtn,.fsel select{border-radius:10px}
 
-/* ===== Paper tinted by category: Discover cards, the sponsored card and business pages =====
+/* ===== Paper tinted by category: the sponsored card and business pages (Discover cards stay white) =====
    A soft wash of the category's sticky-note colour, so a page of results reads like a board of mixed notes. */
 #grid .card[data-cat],.pc-slide[data-cat],.biz[data-cat]{--k:var(--note-l);--tint:color-mix(in srgb,var(--k) 45%,#FFFDF7)}
 :is(#grid .card,.pc-slide,.biz)[data-cat="Hair"]{--k:var(--note-p)}
