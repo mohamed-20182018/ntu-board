@@ -162,6 +162,21 @@ async function loadHeroNotes(){
     el.removeAttribute('aria-hidden');$('hn-h').hidden=false;
   }catch(_){}
 }
+/* Home: under each category note, its three best-rated businesses as pinned slips */
+async function loadHomeCats(){
+  const lists=[...document.querySelectorAll('.cat-top')];if(!lists.length)return;
+  await Promise.all(lists.map(async ol=>{
+    const cat=ol.id.replace('cat-top-','');
+    try{
+      const items=((await API.listings({kind:'services',category:cat,sort:'top',limit:3})).items||[]);
+      if(!items.length){ol.innerHTML=`<li class="slip empty-slip">Nobody yet. <button class="link" type="button" data-open-register>List yours</button></li>`;return}
+      ol.innerHTML=items.map(x=>{const ph=(x.photos||[])[0];return `<li><a class="slip" href="${esc(bizUrl(x.id))}">
+        <span class="slip-ph" style="background:${(CAT[x.cat]||CAT.Other).c}">${ph?`<img src="${esc(ph)}" alt="" loading="lazy" decoding="async">`:svg(ICONS[(CAT[x.cat]||CAT.Other).i],18,1.8)}</span>
+        <span class="slip-t"><b>${esc(x.name)}</b><span>${x.reviewCount&&x.rating!=null?`${stars(x.rating,11)} ${x.rating.toFixed(1)}`:'New'}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></span></a></li>`}).join('')
+        +`<li><a class="slip-all" href="discover.html?cat=${encodeURIComponent(cat)}">See all ${esc(cat.toLowerCase())}</a></li>`;
+    }catch(_){ol.hidden=true}
+  }));
+}
 async function loadMeta(){if(!onHome)return;try{B.counts=(await API.meta()).counts;drawChrome()}catch(_){}}
 /* Update one card in place (for example after a new review) without reloading the list. */
 function patchListing(id,patch){const it=B.items.find(x=>x.id===id);if(it){Object.assign(it,patch);drawGrid()}}

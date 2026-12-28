@@ -46,11 +46,23 @@
       <h2 id="cats-h">Find something</h2>
       <a class="btn ghost" href="discover.html">Search everything</a>
     </div>
-    <div class="tiles" role="list">
-      <a class="tile" role="listitem" data-cat="Hair" href="discover.html?cat=Hair" style="--tilt:-1.4deg"><span class="pin" aria-hidden="true"></span><b>Hair</b><span class="tsub">Barbers, Braids</span></a>
-      <a class="tile" role="listitem" data-cat="Nails" href="discover.html?cat=Nails" style="--tilt:1deg"><span class="pin" aria-hidden="true"></span><b>Nails</b><span class="tsub">Gel &amp; BIAB, Acrylics, Nail art</span></a>
-      <a class="tile" role="listitem" data-cat="Food" href="discover.html?cat=Food" style="--tilt:-0.6deg"><span class="pin" aria-hidden="true"></span><b>Food</b><span class="tsub">Cakes &amp; bakes, Meal prep, Hot meals, Snacks</span></a>
-      <a class="tile" role="listitem" data-cat="Photography" href="discover.html?cat=Photography" style="--tilt:1.3deg"><span class="pin" aria-hidden="true"></span><b>Photography</b><span class="tsub">Grad shoots, Portraits, Events</span></a>
+    <div class="tiles cat-cols" role="list">
+      <div class="cat-col" role="listitem">
+        <a class="tile" data-cat="Hair" href="discover.html?cat=Hair" style="--tilt:-1.4deg"><span class="pin" aria-hidden="true"></span><b>Hair</b><span class="tsub">Barbers, Braids</span></a>
+        <ol class="cat-top" id="cat-top-Hair" aria-label="Top Hair businesses"></ol>
+      </div>
+      <div class="cat-col" role="listitem">
+        <a class="tile" data-cat="Nails" href="discover.html?cat=Nails" style="--tilt:1deg"><span class="pin" aria-hidden="true"></span><b>Nails</b><span class="tsub">Gel &amp; BIAB, Acrylics, Nail art</span></a>
+        <ol class="cat-top" id="cat-top-Nails" aria-label="Top Nails businesses"></ol>
+      </div>
+      <div class="cat-col" role="listitem">
+        <a class="tile" data-cat="Food" href="discover.html?cat=Food" style="--tilt:-0.6deg"><span class="pin" aria-hidden="true"></span><b>Food</b><span class="tsub">Cakes &amp; bakes, Meal prep, Hot meals, Snacks</span></a>
+        <ol class="cat-top" id="cat-top-Food" aria-label="Top Food businesses"></ol>
+      </div>
+      <div class="cat-col" role="listitem">
+        <a class="tile" data-cat="Photography" href="discover.html?cat=Photography" style="--tilt:1.3deg"><span class="pin" aria-hidden="true"></span><b>Photography</b><span class="tsub">Grad shoots, Portraits, Events</span></a>
+        <ol class="cat-top" id="cat-top-Photography" aria-label="Top Photography businesses"></ol>
+      </div>
     </div>
     <p class="home-socs"><a href="discover.html?tab=socs">Looking for a society instead? See all societies</a></p>
   </section>

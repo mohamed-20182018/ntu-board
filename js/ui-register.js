@@ -17,7 +17,8 @@ function openSheet(e){
   ov.hidden=false;document.body.style.overflow='hidden';draw();
 }
 function closeSheet(){ov.hidden=true;document.body.style.overflow='';if(opener&&opener.focus)opener.focus()}
-document.querySelectorAll('[data-open-register]').forEach(b=>b.addEventListener('click',openSheet));
+/* one listener for the whole page, so buttons added later (like on the home page lists) work too */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-open-register]');if(b)openSheet({currentTarget:b})});
 $('close').addEventListener('click',closeSheet);
 ov.addEventListener('click',e=>{if(e.target===ov)closeSheet()});
 document.addEventListener('keydown',e=>{

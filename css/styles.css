@@ -1307,3 +1307,26 @@ a.tile{text-decoration:none}
 .home-cats .sec-head h2,.banner h2{font-size:clamp(26px,3.2vw,34px);letter-spacing:-.025em}
 .home-cats + section .banner,.home-cats + section{margin-top:0}
 .home-cats ~ section .banner{margin-top:56px}
+
+/* Home: each category note with its three best-rated businesses pinned underneath as slips */
+.cat-cols{align-items:start}
+.cat-col{display:grid;gap:14px;min-width:0}
+.cat-top{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.slip{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--surface);color:var(--ink);text-decoration:none;border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.12),0 8px 14px -10px rgba(0,0,0,.5);transition:transform .15s ease,box-shadow .15s ease}
+.cat-top li:nth-child(odd) .slip{transform:rotate(-.6deg)}
+.cat-top li:nth-child(even) .slip{transform:rotate(.5deg)}
+a.slip:hover{transform:translateY(-2px);box-shadow:0 2px 2px rgba(0,0,0,.12),0 14px 20px -12px rgba(0,0,0,.55)}
+a.slip:focus-visible,.slip-all:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+.slip-ph{flex:none;width:46px;height:46px;border-radius:4px;overflow:hidden;display:grid;place-items:center;color:#2B2621}
+.slip-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.slip-t{display:grid;gap:2px;min-width:0}
+.slip-t b{font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slip-t span{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.slip-t .stars{color:#C38A12}
+.slip-all{justify-self:start;font-weight:600;font-size:14px;color:var(--ink);text-underline-offset:3px;padding:4px 2px}
+.empty-slip{font-size:14px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.slip{transition:none}}
+@media (max-width:560px){.slip{padding:8px 9px;gap:9px}.slip-ph{width:36px;height:36px}.slip-t b{font-size:13.5px}}
+/* On Discover the strip sits inside the results column, so let it run the full width of the page */
+body{overflow-x:clip}
+.browse .marquee{margin:36px calc(50% - 50vw + var(--frame-w)) 0}
