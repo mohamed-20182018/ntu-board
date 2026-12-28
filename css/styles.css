@@ -1593,3 +1593,19 @@ a.sticker.has-ph{padding-right:78px;min-height:104px}
 }
 @media (prefers-reduced-motion:reduce){.rk-note{transition:none}}
 .rk-cats .typebtn[aria-pressed="true"]{background:var(--btn-main)!important;color:var(--btn-main-ink)!important}
+
+/* "What are you registering?" pop-up: the choices are paper cards with a sticky-note icon,
+   the chosen one becomes a pinned sticky note; the step bar uses the brown of the buttons. */
+#sheet .progress i{border-radius:2px;background:var(--rule)}
+#sheet .progress i.on{background:var(--btn-main)}
+#sheet .choice{position:relative;border:1px solid var(--rule);border-radius:3px;background:var(--surface);color:var(--ink);transition:transform .15s ease,box-shadow .15s ease}
+#sheet .choice:hover{border-color:var(--ink)}
+#sheet .choice .ic{border:0;border-radius:1px;color:#2B2621;box-shadow:0 1px 1px rgba(40,30,20,.16),0 6px 10px -6px rgba(40,30,20,.5);transform:rotate(-4deg)}
+#sheet .choice[aria-pressed="true"]{background:var(--note-y);color:var(--paper-ink);border-color:transparent;box-shadow:var(--note-shadow);transform:rotate(-.6deg)}
+#sheet .choice[aria-pressed="true"][data-kind="socs"]{background:var(--note-g)}
+#sheet .choice[aria-pressed="true"] .s{color:var(--paper-muted)}
+#sheet .choice[aria-pressed="true"]::before{content:"";position:absolute;top:-6px;left:50%;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:var(--pin-head);box-shadow:0 2px 2px rgba(0,0,0,.35)}
+@media (prefers-reduced-motion:reduce){#sheet .choice{transition:none}}
+/* Dark mode: the selected Student services / Societies tab kept a dark background with dark text. */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lane[aria-selected="true"]{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}}
+:root[data-theme="dark"] .lane[aria-selected="true"]{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}

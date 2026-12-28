@@ -4,8 +4,8 @@ const ov=$('overlay'),sheet=$('sheet'),stepEl=$('step'),bars=[...document.queryS
 const MAXPH=4;
 let st={},opener=null;
 const KINDS=[
-  {k:'services',t:'A student business',s:'Hair, nails, food, photography and more',i:ICONS.pound,bg:'var(--butter)'},
-  {k:'socs',t:'A society',s:'Sport, culture, faith, tech, arts and more',i:ICONS.users,bg:'var(--mint)'}
+  {k:'services',t:'A student business',s:'Hair, nails, food, photography and more',i:ICONS.pound,bg:'var(--note-y)'},
+  {k:'socs',t:'A society',s:'Sport, culture, faith, tech, arts and more',i:ICONS.users,bg:'var(--note-g)'}
 ];
 
 function openSheet(e){
