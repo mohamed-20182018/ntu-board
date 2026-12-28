@@ -102,8 +102,8 @@ function drawChrome(){
   if(svc&&B.cat){
     const c=CAT[B.cat]||CAT.Other,types=SUBS[B.cat]||[],f=B.facets.subs||{};
     const all=Object.values(f).reduce((a,n)=>a+n,0);
-    cp.hidden=false;
-    cp.innerHTML=`<div class="cp-head"><span class="cp-ic" style="background:${c.c}">${svg(ICONS[c.i],26,2)}</span><div><h3>${esc(B.cat)}</h3><p>${B.status==='loading'?'Loading…':`${B.total} ${B.total===1?'listing':'listings'}${B.sub?' in '+esc(B.sub):''}`}</p></div><button class="btn ghost sm" type="button" id="clear-cat">All categories</button></div>
+    cp.hidden=false;cp.dataset.cat=B.cat;
+    cp.innerHTML=`<div class="cp-head"><span class="cp-ic">${svg(ICONS[c.i],26,2)}</span><div><h3>${esc(B.cat)}</h3><p>${B.status==='loading'?'Loading…':`${B.total} ${B.total===1?'listing':'listings'}${B.sub?' in '+esc(B.sub):''}`}</p></div><button class="btn ghost sm" type="button" id="clear-cat">All categories</button></div>
       ${types.length?`<p class="cp-q" id="cp-q">What are you looking for?</p><div class="cp-types" role="group" aria-labelledby="cp-q">${['All'].concat(types).map(x=>{const n=x==='All'?all:(f[x]||0);return `<button class="typebtn" type="button" data-sub="${esc(x)}" aria-pressed="${(x==='All'&&!B.sub)||x===B.sub}">${esc(x==='All'?'Everything':x)}<i>${n}</i></button>`}).join('')}</div>`:''}`;
   }else{cp.hidden=true;cp.innerHTML=''}
   if(svc){
