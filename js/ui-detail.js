@@ -1,10 +1,11 @@
 /* Business profile dialog (menu, highlights, reviews), photo viewer and full-screen highlights.
    Loads API.listing(id) and API.reviews(id). Review rules come from the server (reviews.viewer). */
-const dov=document.createElement('div');
-dov.className='overlay';dov.hidden=true;
-dov.innerHTML=`<div class="sheet dsheet" role="dialog" aria-modal="true" aria-labelledby="dtitle"><div class="sheet-head"><h2 id="dtitle" tabindex="-1"></h2><button class="x" id="dclose" type="button" aria-label="Close">${X_ICON}</button></div><div id="dbody"></div></div>`;
-document.body.appendChild(dov);
-let dcur=null,dRev=null,dopen=null,revOpen=false,dseq=0;
+/* Each business has its own page, business.html?id=… (add #reviews to open the reviews). Everywhere else,
+   openDetail() just goes to that page. On the page itself, #biz holds the profile. */
+const BIZ_PAGE=document.body.dataset.page==='business';
+const dov=BIZ_PAGE?$('biz'):null;
+const bizUrl=(id,reviews)=>'business.html?id='+encodeURIComponent(id)+(reviews?'#reviews':'');
+let dJumped=false,dcur=null,dRev=null,dopen=null,revOpen=false,dseq=0;
 
 function menuHTML(it){
   return (it.menu||[]).map(g=>`${g.group?`<h4>${esc(g.group)}</h4>`:''}${g.items.map(i=>`<div class="mrow"><span>${esc(i.name)}</span><i aria-hidden="true"></i><b>${esc(i.price)}</b></div>`).join('')}`).join('');
@@ -89,13 +90,14 @@ function drawDetailLoading(){
 function drawDetailError(msg,id){
   $('dtitle').textContent='Could not open this listing';
   $('dbody').removeAttribute('aria-busy');
-  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p><button class="btn dark sm" type="button" id="d-retry">Try again</button></div>`;
-  $('d-retry').addEventListener('click',()=>loadDetail(id));
+  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p>${id?'<button class="btn dark sm" type="button" id="d-retry">Try again</button>':'<a class="btn dark sm" href="index.html#browse">Back to the Board</a>'}</div>`;
+  if(id)$('d-retry').addEventListener('click',()=>loadDetail(id));
 }
 function drawDetail(){
   const it=dcur,s=dRev.summary,n=s.count,avg=s.avg||0;
   $('dbody').removeAttribute('aria-busy');
   $('dtitle').textContent=it.name;
+  if(BIZ_PAGE)document.title=it.name+' | the Board';
   const hls=hlList(it);
   const cc=CAT[it.cat]||CAT.Other,own=USER&&it.ownerId===USER.id,items=menuItems(it);
   $('dbody').innerHTML=`<div class="dcover" style="background:${cc.c}">${it.banner?`<img src="${esc(it.banner)}" alt="" decoding="async">`:`<span class="pat">${svg(ICONS[cc.i],64,1.4)}</span>`}</div>
@@ -145,22 +147,21 @@ async function loadDetail(id){
     const [it,rev]=await Promise.all([API.listing(id),API.reviews(id)]);
     if(seq!==dseq)return;
     dcur=it;dRev=rev;drawDetail();
+    if(BIZ_PAGE&&revOpen&&!dJumped){dJumped=true;$('rev-t').scrollIntoView({block:'start'})}
   }catch(e){if(seq===dseq)drawDetailError(errMsg(e),id)}
 }
 function openDetail(id,openReviews){
-  dopen=id;dcur=null;dRev=null;revOpen=!!openReviews;
-  dov.hidden=false;document.body.style.overflow='hidden';
-  dov.querySelector('.sheet').scrollTop=0;loadDetail(id);$('dtitle').focus();
+  if(!BIZ_PAGE){location.href=bizUrl(id,openReviews);return}
+  dopen=id;dcur=null;dRev=null;revOpen=!!openReviews;loadDetail(id);
 }
-/* Re-fetch the open profile (for example after logging in, so review eligibility updates). */
-function refreshDetail(){if(!dov.hidden&&dopen){dseq++;loadDetail(dopen)}}
-function closeDetail(){
-  dseq++;dov.hidden=true;document.body.style.overflow='';
-  const b=document.querySelector(`[data-detail="${CSS.escape(dopen||'')}"]`);if(b)b.focus();
+/* Re-fetch the profile (for example after logging in, so review eligibility updates). */
+function refreshDetail(){if(BIZ_PAGE&&dopen){dseq++;loadDetail(dopen)}}
+if(BIZ_PAGE){
+  const id=new URLSearchParams(location.search).get('id');
+  if(id)openDetail(id,location.hash==='#reviews');
+  else drawDetailError('This link is missing the business. Go back to the Board and pick one.',null);
 }
-$('dclose').addEventListener('click',closeDetail);
-dov.addEventListener('click',e=>{
-  if(e.target===dov)closeDetail();
+if(dov)dov.addEventListener('click',e=>{
   const rt=e.target.closest('#rev-t');
   if(rt){revOpen=!revOpen;rt.setAttribute('aria-expanded',revOpen);$('rev-p').hidden=!revOpen;if(revOpen)$('rev-p').scrollIntoView({block:'nearest',behavior:'smooth'});return}
   const au=e.target.closest('[data-auth]');if(au){openAuth('up',refreshDetail,au);return}
@@ -170,17 +171,6 @@ dov.addEventListener('click',e=>{
   const pb=e.target.closest('[data-p]');if(pb&&dcur)lbOpen(dcur.photos,pb);
   const h=e.target.closest('[data-hl]');if(h&&dcur)openStory(+h.dataset.hl,h);
 });
-document.addEventListener('keydown',e=>{
-  if(dov.hidden||!lb.hidden||!sv.hidden||!mov.hidden||!aov.hidden||!mnu.hidden)return;
-  if(e.key==='Escape'){closeDetail();return}
-  if(e.key!=='Tab')return;
-  const f=[...dov.querySelectorAll('button,input,select,textarea')].filter(el=>!el.disabled&&el.offsetParent!==null);
-  if(!f.length)return;
-  const a=f[0],z=f[f.length-1];
-  if(e.shiftKey&&(document.activeElement===a||document.activeElement===$('dtitle'))){e.preventDefault();z.focus()}
-  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
-});
-
 /* ---------- photo viewer ---------- */
 let lbList=[],lbI=0,lbOpener=null;
 const lb=document.createElement('div');

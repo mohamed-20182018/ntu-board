@@ -10,7 +10,7 @@ function renderAuth(){
     ?`<a class="me" href="profile.html" title="Your profile"${document.body.dataset.page==='profile'&&!location.search.includes('u=')?' aria-current="page"':''}>${avatar({name:USER.name,cat:'Other',avatar:USER.avatar},28)}<span>${esc(USER.name.split(' ')[0])}</span></a><button class="navbtn" type="button" data-auth="out">Log out</button>`
     :`<button class="navbtn" type="button" data-auth="in">Log in</button><button class="btn" type="button" data-auth="up">Sign up</button>`;
 }
-function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile()}
+function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile();if(typeof refreshDetail==='function')refreshDetail()}
 
 function drawAuth(msg,keep){
   keep=keep||{};

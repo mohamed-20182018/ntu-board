@@ -28,7 +28,7 @@ function slideHTML(it,i,n){
       <div class="rate">${r&&it.rating!=null?`${stars(it.rating)}<span>${it.rating.toFixed(1)} (${r})</span>`:'<span>No reviews yet</span>'}</div>
       <p class="pdesc">${esc(it.desc)}</p>
       ${it.from?`<div class="meta"><span>${esc(it.from)}</span></div>`:''}
-      <div class="pc-ctas"><button class="btn pink" type="button" data-detail="${esc(it.id)}">View profile</button><button class="btn ghost" type="button" data-dm="${esc(it.id)}">Message</button></div>
+      <div class="pc-ctas"><a class="btn pink" href="${esc(bizUrl(it.id))}">View profile</a><button class="btn ghost" type="button" data-dm="${esc(it.id)}">Message</button></div>
     </div>
   </div>`;
 }

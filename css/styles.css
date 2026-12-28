@@ -1003,3 +1003,44 @@ input[type=text],input[type=password],input[type=email],select,textarea,.mform i
 .dprof.tw .av,.pf-head .av{box-shadow:0 0 0 1px var(--rule),0 4px 12px -6px rgba(0,0,0,.45)}
 .typebtn[aria-pressed="true"]{box-shadow:none}
 @media (max-width:900px){.nav.open{border:1px solid var(--rule);border-radius:16px;box-shadow:var(--lift-hi)}}
+
+/* ===== Business profile page (business.html): the profile is one long pinned sheet ===== */
+.biz-wrap{padding-block:18px 64px}
+.backlink{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.backlink::before{content:"\2039";font-size:22px;line-height:1;text-decoration:none}
+.biz{--bp:clamp(20px,4.5vw,52px);max-width:920px;margin:14px auto 0;padding:0 var(--bp) clamp(28px,4vw,44px);overflow:hidden}
+.biz .dcover{margin:0 calc(var(--bp)*-1);height:clamp(160px,26vw,280px)}
+.biz .dprof.tw .av{--s:128px!important;width:128px;height:128px;margin-top:-64px}
+.biz .dprof.tw .dname{font-size:clamp(26px,3.4vw,36px);font-weight:700;letter-spacing:-.025em}
+.biz .dprof.tw .dinfo{padding-top:14px}
+.biz .stat-line{font-size:15px;margin-top:14px}
+.biz .dphotos{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:20px}
+.biz .dphotos button{border-radius:6px}
+.biz .dsec{margin-top:34px}
+.biz .dsec h3{font-size:19px;font-weight:700}
+.biz .dsk{padding-top:40px}
+.biz .state.err{padding:48px 0 8px}
+@media (max-width:520px){.biz .dprof.tw .av{--s:92px!important;width:92px;height:92px;margin-top:-46px}}
+.note{text-decoration:none}
+
+/* ===== Dark mode: the whole page is a dark notice board =====
+   Instead of brown cork boxes, the page itself is dark felt and everything is pinned straight onto it. */
+:root{--felt-tex:none}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#16151A;--surface:#211F27;--chip:#2D2A35;
+    --felt-tex:radial-gradient(rgba(255,255,255,.045) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(0,0,0,.45) .8px,transparent 1.3px) 3px 4px/11px 11px}
+}
+:root[data-theme="dark"]{--bg:#16151A;--surface:#211F27;--chip:#2D2A35;
+  --felt-tex:radial-gradient(rgba(255,255,255,.045) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(0,0,0,.45) .8px,transparent 1.3px) 3px 4px/11px 11px}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) body,:root:not([data-theme="light"]) .bar{background:var(--felt-tex),var(--bg)}
+  :root:not([data-theme="light"]) :is(.board,#grid){border-width:0;border-radius:0;background:none;box-shadow:none}
+  :root:not([data-theme="light"]) #grid{padding-inline:0}
+  :root:not([data-theme="light"]) .hero-board{padding-inline:0}
+  :root:not([data-theme="light"]) .marquee{background:rgba(255,255,255,.025);border-block:1px solid rgba(255,255,255,.08);box-shadow:none}
+}
+:root[data-theme="dark"] body,:root[data-theme="dark"] .bar{background:var(--felt-tex),var(--bg)}
+:root[data-theme="dark"] :is(.board,#grid){border-width:0;border-radius:0;background:none;box-shadow:none}
+:root[data-theme="dark"] #grid{padding-inline:0}
+:root[data-theme="dark"] .hero-board{padding-inline:0}
+:root[data-theme="dark"] .marquee{background:rgba(255,255,255,.025);border-block:1px solid rgba(255,255,255,.08);box-shadow:none}

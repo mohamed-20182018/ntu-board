@@ -170,7 +170,6 @@ async function startDM(listingId,btn,prefill){
         location.href=msgUrl(t.id,'s');return;
       }
       done();M.mode='s';M.draft=prefill||'';M.cur=t.id;M.curT=t;M.msgs=[];
-      if(!dov.hidden)closeDetail();
       loadThreads().then(()=>loadChat(t.id));
     }catch(e){done();say(errMsg(e))}
   },btn);

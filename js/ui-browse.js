@@ -13,8 +13,8 @@ async function loadTop(){
     if(!items.length){$$('track').parentElement.parentElement.hidden=true;return}
     const rated=x=>x.rating!=null&&x.reviewCount;
     /* sticky notes, repeated so the loop has no gap; the strip is hidden from screen readers, which get the list below instead */
-    $$('track').innerHTML=items.concat(items,items,items).map((x,i)=>`<span class="note" data-cat="${esc(x.cat||'Other')}" style="--tilt:${[-2.2,1.4,-0.8,2,-1.5][i%5]}deg"><b>${esc(x.name)}</b><span class="nr">${rated(x)?`${stars(x.rating,12)}${x.rating.toFixed(1)}<small>(${x.reviewCount})</small>`:'New on the Board'}</span></span>`).join('');
-    $$('top-sr').innerHTML=items.map(x=>`<li>${esc(x.name)}${rated(x)?`, rated ${x.rating.toFixed(1)} from ${x.reviewCount} review${x.reviewCount>1?'s':''}`:''}</li>`).join('');
+    $$('track').innerHTML=items.concat(items,items,items).map((x,i)=>`<a class="note" tabindex="-1" href="${esc(bizUrl(x.id))}" data-cat="${esc(x.cat||'Other')}" style="--tilt:${[-2.2,1.4,-0.8,2,-1.5][i%5]}deg"><b>${esc(x.name)}</b><span class="nr">${rated(x)?`${stars(x.rating,12)}${x.rating.toFixed(1)}<small>(${x.reviewCount})</small>`:'New on the Board'}</span></a>`).join('');
+    $$('top-sr').innerHTML=items.map(x=>`<li><a href="${esc(bizUrl(x.id))}">${esc(x.name)}</a>${rated(x)?`, rated ${x.rating.toFixed(1)} from ${x.reviewCount} review${x.reviewCount>1?'s':''}`:''}</li>`).join('');
   }catch(_){$$('track').parentElement.parentElement.hidden=true}
 }
 
@@ -73,7 +73,7 @@ function cardHTML(it){
     ${head}
     <div class="card-body">
       ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div><span class="cat">${esc(it.cat)}</span>`:`<span class="cat">${esc(it.cat)}</span>`}
-      <h3>${kind==='services'&&!it.preview?`<button class="cardlink" type="button" data-detail="${esc(it.id)}">${esc(it.name)}</button>`:esc(it.name)}</h3>
+      <h3>${kind==='services'&&!it.preview?`<a class="cardlink" href="${esc(bizUrl(it.id))}">${esc(it.name)}</a>`:esc(it.name)}</h3>
       ${kind==='services'&&whereText(it)?`<p class="near">${PIN_ICON}${esc(whereText(it))}</p>`:''}
       ${kind==='services'?`<div class="rate">${n&&it.rating!=null?`${stars(it.rating)}<span>${it.rating.toFixed(1)} (${n})</span>`:'<span>No reviews yet</span>'}</div>`:''}
       <p>${esc(it.desc)}</p>
