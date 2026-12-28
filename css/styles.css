@@ -1520,3 +1520,14 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 @media (max-width:900px){.nav.open a.l[aria-current="page"]{background-size:min(100%,140px) 12px;background-position:10px calc(100% - 4px)}}
 .check{line-height:1.45}.check span{flex:1;min-width:0}.check a{color:inherit;text-underline-offset:2px}.check input{accent-color:var(--btn-main)}
 .mtog button[aria-pressed="true"]{background:var(--btn-main);color:var(--btn-main-ink)}
+
+/* Featured notes: the business's profile picture taped in the top-right corner */
+a.sticker{position:relative}
+a.sticker.has-ph{padding-right:78px;min-height:104px}
+.sk-ph{position:absolute;top:16px;right:12px;width:58px;height:58px;padding:3px;background:var(--print);border-radius:1px;box-shadow:0 1px 2px rgba(0,0,0,.28),0 4px 8px -4px rgba(0,0,0,.3);transform:rotate(4deg)}
+.sticker.b .sk-ph,.sticker.d .sk-ph,.sticker.f .sk-ph{transform:rotate(-3.5deg)}
+.sk-ph img{display:block;width:100%;height:100%;object-fit:cover}
+.sk-ph::before,.sk-ph::after{content:"";position:absolute;width:24px;height:10px;background:var(--tape);box-shadow:0 1px 1px rgba(0,0,0,.12);z-index:2;top:-4px}
+.sk-ph::before{left:-8px;transform:rotate(-38deg)}
+.sk-ph::after{right:-8px;transform:rotate(38deg)}
+@media (max-width:560px){a.sticker.has-ph{padding-right:58px}.sk-ph{width:44px;height:44px;top:14px;right:8px}}
