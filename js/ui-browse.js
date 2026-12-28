@@ -158,7 +158,7 @@ async function loadHeroNotes(){
     const items=((await API.listings({kind:'services',sort:'top',limit:6})).items||[]).filter(x=>x.reviewCount);
     if(!items.length)return;
     const el=$('hero-notes');
-    el.innerHTML=items.map((x,i)=>`<a class="sticker ${'abcdef'[i]}${x.avatar?' has-ph':''}" href="${esc(bizUrl(x.id))}">${x.avatar?`<span class="sk-ph" aria-hidden="true"><img src="${esc(x.avatar)}" alt="" loading="lazy" decoding="async"></span>`:''}<span class="sk-k">${esc(x.sub||x.cat)}</span><b>${esc(x.name)}</b><span class="sk-m">${stars(x.rating,11)} ${x.rating.toFixed(1)}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></a>`).join('');
+    el.innerHTML=items.map((x,i)=>`<a class="sticker ${'abcdef'[i]}${x.avatar?' has-ph':''}" href="${esc(bizUrl(x.id))}">${x.avatar?`<span class="sk-ph" aria-hidden="true"><img src="${esc(x.avatar)}" alt="" loading="lazy" decoding="async"></span>`:''}<span class="sk-k">${esc(x.sub||x.cat)}</span><b>${esc(x.name)}</b><span class="sk-m">${stars(x.rating,11)} ${x.rating.toFixed(1)}${whereText(x)?` · ${esc(whereText(x))}`:''}</span></a>`).join('');
     el.removeAttribute('aria-hidden');$('hn-h').hidden=false;
   }catch(_){}
 }
