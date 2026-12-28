@@ -858,3 +858,148 @@ mark.todo{background:var(--butter);color:var(--onpop);padding:0 4px;border-radiu
 .track .note{align-items:center;text-align:center}
 .card h3,.pcard h3,.pinfo h3,.pc .pinfo h3{font-family:var(--body);font-weight:700;letter-spacing:-.015em}
 .ex{box-shadow:0 1px 3px rgba(0,0,0,.25)}
+
+/* ===== The Board, everywhere =====
+   Three pieces used on every page: .board (cork in an aluminium frame), .paper (pinned paper)
+   and the sticky notes above. Headings use the body font; only the logo keeps Unbounded. */
+:root{
+  --display:var(--body); --brand:"Unbounded","Arial Black",system-ui,sans-serif;
+  --cork:#C59D70; --cork-dark:rgba(92,58,28,.38); --cork-light:rgba(255,238,206,.28);
+  --frame:linear-gradient(150deg,#F4F5F7 0%,#C3C8CE 38%,#EEF0F2 55%,#AEB4BA 100%);
+  --pin-head:radial-gradient(circle at 35% 32%,#FF9CBD 0 18%,var(--pink) 46%,#A8204F 100%);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--cork:#8C6A47;--cork-dark:rgba(40,24,10,.5);--cork-light:rgba(255,230,190,.12);--frame:linear-gradient(150deg,#80868D 0%,#4E545A 40%,#767C83 58%,#41464B 100%)}
+}
+:root[data-theme="dark"]{--cork:#8C6A47;--cork-dark:rgba(40,24,10,.5);--cork-light:rgba(255,230,190,.12);--frame:linear-gradient(150deg,#80868D 0%,#4E545A 40%,#767C83 58%,#41464B 100%)}
+
+.logo,.big{font-family:var(--brand)}
+h1,h2{font-weight:700;letter-spacing:-.025em}
+.hero h1,.page-hero h1,.banner h2,.path h2,.faq h2,.infobox h2,.browse-head h2{font-weight:700;letter-spacing:-.03em}
+
+.board,#grid{
+  border:10px solid transparent;border-radius:14px;
+  background:
+    radial-gradient(var(--cork-dark) .8px,transparent 1.3px) 0 0/7px 7px padding-box,
+    radial-gradient(var(--cork-light) .8px,transparent 1.3px) 3px 4px/11px 11px padding-box,
+    linear-gradient(var(--cork),var(--cork)) padding-box,
+    var(--frame) border-box;
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.35),0 1px 0 rgba(0,0,0,.12),0 14px 30px -18px rgba(23,19,31,.6);
+}
+.paper{position:relative;background:var(--surface);color:var(--ink);border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.14),0 12px 20px -12px rgba(0,0,0,.55)}
+.paper::before,#grid .card::before,.legal::before,.note-card::before{content:"";position:absolute;top:10px;left:50%;z-index:4;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--pin-head);box-shadow:0 2px 2px rgba(0,0,0,.35)}
+
+/* Buttons and the header bar: same shapes, no cartoon offset shadows */
+.btn{border-width:1.5px;border-radius:10px;box-shadow:0 1px 2px rgba(23,19,31,.12)}
+.btn:hover{transform:translateY(-1px);box-shadow:0 4px 10px -4px rgba(23,19,31,.35)}
+.btn:active{transform:none;box-shadow:none}
+.btn.dark{box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.pill,.sbar .pill{border:1px solid var(--rule);border-radius:16px;box-shadow:var(--lift)}
+@media (max-width:900px){.pill{border-radius:16px}}
+.notice{border:1px solid var(--rule);border-radius:10px}
+.faq details{border:1px solid var(--rule);border-radius:10px}
+.faq summary:focus-visible{border-radius:9px}
+
+/* Home hero: a notice pinned to a board, with price notes around it */
+.hero{padding-block:28px 40px}
+.hero-board{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(220px,1fr);gap:clamp(20px,4vw,56px);align-items:center;padding:clamp(22px,4vw,48px)}
+.hero-sheet{padding:clamp(34px,4.5vw,56px) clamp(22px,4vw,52px) clamp(26px,4vw,44px);transform:rotate(-.6deg)}
+.kicker{margin:0;font-size:15px;font-weight:600;color:var(--muted)}
+.hero h1{font-size:clamp(36px,5.4vw,64px);line-height:1.04;max-width:15ch;margin-top:12px}
+.hero-sheet .lede{margin-top:18px;font-size:clamp(16px,1.6vw,19px)}
+.hero-ctas{margin-top:26px}
+.hero-board .stickers{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start;pointer-events:none}
+.sticker{display:flex;flex-direction:column;gap:2px;padding:24px 14px 14px;font-weight:500;font-size:15px}
+.sticker b{font-size:19px;font-weight:700}
+.sticker.a{background:var(--note-g);transform:rotate(2.5deg)}
+.sticker.b{background:var(--note-y);transform:rotate(-2deg);margin:28px 0 0}
+.sticker.c{background:var(--note-b);transform:rotate(-1.2deg)}
+.sticker.d{background:var(--note-p);transform:rotate(2deg);margin:20px 0 0}
+@media (max-width:900px){
+  .hero-board{grid-template-columns:1fr}
+  .hero-board .stickers{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .sticker.b,.sticker.d{margin:0}
+}
+@media (max-width:560px){
+  .hero-board .stickers{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sticker{font-size:14px}.sticker b{font-size:17px}
+}
+
+/* Top businesses strip: the same cork, edged with the frame */
+.marquee{background:
+    radial-gradient(var(--cork-dark) .8px,transparent 1.3px) 0 0/7px 7px,
+    radial-gradient(var(--cork-light) .8px,transparent 1.3px) 3px 4px/11px 11px,
+    var(--cork);
+  border-block:6px solid #C3C8CE;box-shadow:inset 0 3px 6px rgba(0,0,0,.3)}
+.mq-label{color:#2B2621;border-right:1px solid rgba(43,38,33,.2);text-shadow:0 1px 0 rgba(255,240,215,.35)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .marquee{border-color:#4E545A}:root:not([data-theme="light"]) .mq-label{color:#F4EDE3;text-shadow:none;border-color:rgba(255,255,255,.18)}}
+:root[data-theme="dark"] .marquee{border-color:#4E545A}
+:root[data-theme="dark"] .mq-label{color:#F4EDE3;text-shadow:none;border-color:rgba(255,255,255,.18)}
+
+/* Listings: cards pinned to a framed board in neat rows, like sheets on a noticeboard */
+#grid{gap:30px 26px;padding:32px clamp(14px,2.4vw,30px) 30px}
+#grid .card{border:0;border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.14),0 12px 20px -12px rgba(0,0,0,.55)}
+#grid .card:has(.cardlink):hover{transform:translateY(-3px);box-shadow:0 2px 2px rgba(0,0,0,.14),0 20px 26px -14px rgba(0,0,0,.6)}
+#grid .card-head:not(.has-photo){padding-top:26px}
+#grid .empty,#grid .skel{background:var(--surface);border:0;border-radius:3px}
+#grid .empty{color:var(--muted);box-shadow:var(--note-shadow)}
+.banner{border:0;border-radius:3px;background:var(--note-y);box-shadow:var(--note-shadow);transform:rotate(-.4deg);position:relative}
+.banner::before{content:"";position:absolute;top:10px;left:50%;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--pin-head);box-shadow:0 2px 2px rgba(0,0,0,.35)}
+
+/* How it works: two pinned sheets of steps on one board, then sticky notes */
+.page-hero h1{font-size:clamp(36px,5.6vw,64px);line-height:1.02}
+.paths{margin-top:36px;padding:clamp(18px,3.4vw,40px);gap:clamp(20px,3vw,36px)}
+.path{border:0;border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.14),0 12px 20px -12px rgba(0,0,0,.55);color:var(--ink);padding:clamp(34px,4vw,44px) clamp(20px,3vw,34px) clamp(22px,3vw,30px)}
+.path:nth-child(1){transform:rotate(-.5deg)}
+.path:nth-child(2){transform:rotate(.45deg)}
+.path h2{font-size:clamp(24px,2.8vw,30px)}
+.path>p{color:var(--muted)}
+.path ol{gap:0}
+.path li{background:none;border:0;border-radius:0;border-top:1px solid var(--rule);padding:14px 0}
+.path li:last-child{border-bottom:1px solid var(--rule)}
+.path li::before{width:34px;height:34px;font-size:15px;font-weight:700;background:var(--ink);color:var(--bg)}
+.path li span{color:var(--muted)}
+.path li b{color:var(--ink)}
+.info{margin-top:40px;padding:clamp(22px,3.4vw,40px);gap:clamp(20px,3vw,30px)}
+.note-card{position:relative;border:0;border-radius:2px;background:var(--paper,var(--note-l));color:var(--paper-ink);box-shadow:var(--note-shadow);padding:36px 24px 24px}
+.note-card[data-cat="Nails"]{--paper:var(--note-y);transform:rotate(-1.2deg)}
+.note-card[data-cat="Food"]{--paper:var(--note-g);transform:rotate(.8deg)}
+.note-card[data-cat="Hair"]{--paper:var(--note-p);transform:rotate(-.5deg)}
+.note-card h2{font-size:21px}
+.note-card p,.note-card li{color:var(--paper-muted)}
+.note-card a{color:var(--paper-ink)}
+
+/* Privacy, terms and rules: the text is a sheet of paper pinned up */
+.legal{position:relative;max-width:860px;margin-top:20px;margin-bottom:56px;padding:52px clamp(22px,5vw,60px) 44px;background:var(--surface);border-radius:3px;box-shadow:0 1px 1px rgba(0,0,0,.12),0 18px 34px -22px rgba(23,19,31,.55)}
+.legal h2:first-child{margin-top:0}
+.lbox{border:1px solid var(--rule);border-radius:8px;padding:16px 18px;margin:20px 0}
+.lbox.warn{background:var(--note-y);border:0;color:var(--paper-ink)}
+.lbox p{margin:0}
+@media (max-width:640px){
+  .board,#grid{border-width:7px}
+  #grid{padding:24px 12px 20px;gap:24px}
+  .path:nth-child(n),.note-card[data-cat],.hero-sheet,.banner{transform:none}
+}
+/* Pop-up windows (log in, listing details, register): same quiet edges as the rest */
+.sheet{border:1px solid var(--rule);border-radius:16px;box-shadow:0 24px 60px -24px rgba(0,0,0,.6)}
+.legal{max-width:none}
+
+/* ===== Same quiet edges on every other screen (messages, profile, dashboard, pop-ups, forms) =====
+   Panels get a thin rule and a soft shadow; small controls lose the offset shadow.
+   Form fields keep a darker edge so they stay easy to see. */
+.msheet.page,.mlist,.pf-card,.stat,.acc,.catpanel,.skcard,.drow,.promo-a,.rv,.policy,.feeform,.choice,.mpick,.menubtn,.mn-foot,.step,.notice{
+  border-width:1px;border-color:var(--rule);box-shadow:var(--lift)}
+.msheet.page,.pf-card,.catpanel,.promo-a{border-radius:14px}
+.stat,.acc,.drow,.rv,.policy,.feeform,.choice,.mpick,.menubtn,.skcard,.step{border-radius:10px}
+.theme-fab,.x,.chip,.chipbtn,.typebtn,.mbadge,.dash-role,.mtog,.menu-t,.photos .ph,.dphotos button,.st-x,.st-arrow,.pc-dots button,.promo-switch,.pc-pause,.cp-ic,.udot,.mb>span,.mchead,.mth,.bnpick,.pf-cover,.dcover,.pv,.big-pin,#lb .lbb,.choice .ic,.mpick .mbox,.ltable th,.ltable td{
+  border-width:1px;border-color:var(--rule);box-shadow:none}
+.theme-fab{box-shadow:var(--lift)}
+.theme-fab:hover,.theme-fab:active{transform:none;box-shadow:var(--lift-hi)}
+.mth{border-radius:10px}
+.dcover{border-width:0 0 1px}
+input[type=text],input[type=password],input[type=email],select,textarea,.mform input,.feeform input,.fsel select{
+  border-width:1.5px;border-color:color-mix(in srgb,var(--ink) 40%,transparent);box-shadow:none;border-radius:10px}
+.typebtn[aria-pressed="true"]{border-color:var(--ink)}
+.dprof.tw .av,.pf-head .av{box-shadow:0 0 0 1px var(--rule),0 4px 12px -6px rgba(0,0,0,.45)}
+.typebtn[aria-pressed="true"]{box-shadow:none}
+@media (max-width:900px){.nav.open{border:1px solid var(--rule);border-radius:16px;box-shadow:var(--lift-hi)}}

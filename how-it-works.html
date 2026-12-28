@@ -19,8 +19,9 @@
     <p>Find a student business, check what they charge and how they work, message them, then review them once your appointment is done. Running something yourself? List it for free.</p>
   </section>
 
-  <section class="wrap paths" aria-label="Two ways to use the Board">
-    <div class="path" id="students" style="background:var(--butter)">
+  <section class="wrap" aria-label="Two ways to use the Board">
+  <div class="board paths">
+    <div class="paper path" id="students">
       <h2>Looking for something</h2>
       <p>Hair, nails, food, photography and more, all run by students.</p>
       <ol>
@@ -31,7 +32,7 @@
       </ol>
       <a class="btn dark" href="index.html#browse">Browse the Board</a>
     </div>
-    <div class="path" id="businesses" style="background:var(--mint)">
+    <div class="paper path" id="businesses">
       <h2>Running something</h2>
       <p>A side hustle, a small business, or a society. Free to list, always.</p>
       <ol>
@@ -42,18 +43,20 @@
       </ol>
       <button class="btn dark" type="button" data-open-register>List your business</button>
     </div>
+  </div>
   </section>
 
-  <section class="wrap info">
-    <div class="infobox" id="reviews">
+  <section class="wrap" aria-label="Good to know">
+  <div class="board info">
+    <div class="infobox note-card" id="reviews" data-cat="Nails">
       <h2>Why you can trust the reviews</h2>
       <p>Only students who have had an appointment can leave a review, and only one per business. The business marks the appointment complete, not the customer, so reviews come from real visits.</p>
     </div>
-    <div class="infobox" id="featured">
+    <div class="infobox note-card" id="featured" data-cat="Food">
       <h2>Featured and sponsored spots</h2>
       <p>Businesses can pay to appear in the featured spots on the home page. They are always marked “Sponsored”, they only show when they match the category you picked, and they never change a business’s reviews or rating.</p>
     </div>
-    <div class="infobox" id="safety">
+    <div class="infobox note-card" id="safety" data-cat="Hair">
       <h2>Staying safe</h2>
       <ul>
         <li>Keep chats on the Board so there is a record.</li>
@@ -62,6 +65,7 @@
         <li>We list businesses, we don't vet them. Check reviews and photos before you book.</li>
       </ul>
     </div>
+  </div>
   </section>
 
   <section class="wrap faq" id="faq" aria-labelledby="faq-h">
