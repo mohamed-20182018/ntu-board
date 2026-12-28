@@ -1407,3 +1407,49 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 .dphotos button::after{width:44px;height:15px;top:-6px;right:-12px;transform:rotate(35deg)}
 .dphotos{gap:22px 18px;padding-top:6px}
 #grid .card:has(.has-photo){overflow:visible}
+
+/* ===== Dark mode: the board at night =====
+   Warm all the way through: espresso cork page, dark kraft paper, cream text, lamp-lit notes and a bronze frame.
+   (Replaces the cool purple-black greys the dark theme started with.) */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#1D1712; --surface:#2A221C; --surface-2:#332A22; --ink:#F2E8D8; --muted:#BDAE99; --line:#F2E8D8; --chip:#3A2F27;
+  --rule:rgba(242,232,216,.14); --paper-ink:#2B2621; --paper-muted:#5E554B;
+  --felt-tex:radial-gradient(rgba(214,170,120,.10) .8px,transparent 1.4px) 0 0/7px 7px,radial-gradient(rgba(0,0,0,.45) .8px,transparent 1.3px) 3px 4px/11px 11px;
+  --note-y:#E9D68F; --note-p:#E2B8C4; --note-g:#BBD7C4; --note-b:#BBCDE0; --note-o:#E7C4A8; --note-l:#CCC3E2;
+  --lift:0 1px 2px rgba(0,0,0,.45),0 12px 24px -14px rgba(0,0,0,.85); --lift-hi:0 2px 4px rgba(0,0,0,.5),0 20px 32px -16px rgba(0,0,0,.9);
+  --note-shadow:0 1px 1px rgba(0,0,0,.45),0 12px 18px -10px rgba(0,0,0,.85);
+  --tape:rgba(205,188,150,.72); --print:#EEE7DA;}
+  :root:not([data-theme="light"]) body::before{border-image:linear-gradient(150deg,#7A6C5C 0%,#3F362D 30%,#6B5E50 52%,#342C24 78%,#5C5044 100%) 1}
+  :root:not([data-theme="light"]) .pill,:root:not([data-theme="light"]) .sbar .pill,:root:not([data-theme="light"]) .sheet,:root:not([data-theme="light"]) .msheet.page,:root:not([data-theme="light"]) .nav.open,:root:not([data-theme="light"]) .search,:root:not([data-theme="light"]) .lane{background:var(--surface)}
+  /* category colours (covers, plain card tops, avatars) are dimmed so they don't glow at night */
+  :root:not([data-theme="light"]) .dcover,:root:not([data-theme="light"]) .card-head:not(.has-photo),:root:not([data-theme="light"]) .pv:not(:has(>img)),:root:not([data-theme="light"]) .av,:root:not([data-theme="light"]) .slip-ph:not(:has(img)){filter:brightness(.86) saturate(.9)}
+  /* white sticky slips become lamp-lit paper */
+  :root:not([data-theme="light"]) .slip{background:#ECE4D3;color:#2B2621}
+  :root:not([data-theme="light"]) .slip-t span{color:#5E554B}
+  :root:not([data-theme="light"]) .slip-all,:root:not([data-theme="light"]) .home-socs a,:root:not([data-theme="light"]) .backlink{color:var(--ink)}
+  :root:not([data-theme="light"]) .ex{background:rgba(242,232,216,.92);color:#2B2621}
+  :root:not([data-theme="light"]) .hero-copy .kicker,:root:not([data-theme="light"]) .hn-h{color:var(--muted)}
+  :root:not([data-theme="light"]) .hero-copy .lede{color:var(--ink);opacity:.85}
+  :root:not([data-theme="light"]) footer{background:rgba(0,0,0,.22)}
+  :root:not([data-theme="light"]) .big{color:rgba(242,232,216,.06)}
+}
+:root[data-theme="dark"]{--bg:#1D1712; --surface:#2A221C; --surface-2:#332A22; --ink:#F2E8D8; --muted:#BDAE99; --line:#F2E8D8; --chip:#3A2F27;
+  --rule:rgba(242,232,216,.14); --paper-ink:#2B2621; --paper-muted:#5E554B;
+  --felt-tex:radial-gradient(rgba(214,170,120,.10) .8px,transparent 1.4px) 0 0/7px 7px,radial-gradient(rgba(0,0,0,.45) .8px,transparent 1.3px) 3px 4px/11px 11px;
+  --note-y:#E9D68F; --note-p:#E2B8C4; --note-g:#BBD7C4; --note-b:#BBCDE0; --note-o:#E7C4A8; --note-l:#CCC3E2;
+  --lift:0 1px 2px rgba(0,0,0,.45),0 12px 24px -14px rgba(0,0,0,.85); --lift-hi:0 2px 4px rgba(0,0,0,.5),0 20px 32px -16px rgba(0,0,0,.9);
+  --note-shadow:0 1px 1px rgba(0,0,0,.45),0 12px 18px -10px rgba(0,0,0,.85);
+  --tape:rgba(205,188,150,.72); --print:#EEE7DA;}
+:root[data-theme="dark"] body::before{border-image:linear-gradient(150deg,#7A6C5C 0%,#3F362D 30%,#6B5E50 52%,#342C24 78%,#5C5044 100%) 1}
+:root[data-theme="dark"] .pill,:root[data-theme="dark"] .sbar .pill,:root[data-theme="dark"] .sheet,:root[data-theme="dark"] .msheet.page,:root[data-theme="dark"] .nav.open,:root[data-theme="dark"] .search,:root[data-theme="dark"] .lane{background:var(--surface)}
+/* category colours (covers, plain card tops, avatars) are dimmed so they don't glow at night */
+:root[data-theme="dark"] .dcover,:root[data-theme="dark"] .card-head:not(.has-photo),:root[data-theme="dark"] .pv:not(:has(>img)),:root[data-theme="dark"] .av,:root[data-theme="dark"] .slip-ph:not(:has(img)){filter:brightness(.86) saturate(.9)}
+/* white sticky slips become lamp-lit paper */
+:root[data-theme="dark"] .slip{background:#ECE4D3;color:#2B2621}
+:root[data-theme="dark"] .slip-t span{color:#5E554B}
+:root[data-theme="dark"] .slip-all,:root[data-theme="dark"] .home-socs a,:root[data-theme="dark"] .backlink{color:var(--ink)}
+:root[data-theme="dark"] .ex{background:rgba(242,232,216,.92);color:#2B2621}
+:root[data-theme="dark"] .hero-copy .kicker,:root[data-theme="dark"] .hn-h{color:var(--muted)}
+:root[data-theme="dark"] .hero-copy .lede{color:var(--ink);opacity:.85}
+:root[data-theme="dark"] footer{background:rgba(0,0,0,.22)}
+:root[data-theme="dark"] .big{color:rgba(242,232,216,.06)}
