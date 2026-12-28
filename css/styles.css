@@ -1232,3 +1232,19 @@ a.sticker:hover{transform:rotate(0deg) translateY(-3px);z-index:2}
   .sticker.d{transform:rotate(-1.5deg) translateY(10px)}
 }
 @media (prefers-reduced-motion:reduce){a.sticker:hover{transform:none}}
+
+/* ===== Home vs Discover =====
+   Home: hero with featured notes, quick categories, the list-it note. Discover: the full search.
+   The top businesses strip sits under the header on every page. */
+#site-header + .marquee{margin-top:6px}
+.hero{padding-block:36px 24px}
+.home-cats{margin-top:40px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.sec-head h2{font-size:clamp(26px,3.2vw,34px)}
+.home-cats .tiles{margin-top:22px}
+a.tile{text-decoration:none}
+.home-socs{margin:22px 0 0;font-weight:600}
+.home-socs a{color:var(--ink);text-underline-offset:3px}
+.browse.first{padding-top:44px}
+.browse-head h1{font-size:clamp(36px,5vw,56px);font-weight:700;letter-spacing:-.03em}
+.browse-head p{margin-top:10px}

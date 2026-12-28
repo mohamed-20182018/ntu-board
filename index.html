@@ -21,7 +21,7 @@
         <p class="kicker">Made by students, for students</p>
         <h1>One site for everything students are running.</h1>
         <p class="lede">Student-run businesses and societies, all in one place. No more digging through <s>five different Instagram pages</s> and <s>muted group chats</s>.</p>
-        <div class="hero-ctas"><a class="btn pink" href="#browse">Browse the Board</a><button class="btn ghost" type="button" data-open-register>List your business</button></div>
+        <div class="hero-ctas"><a class="btn pink" href="discover.html">Discover businesses</a><button class="btn ghost" type="button" data-open-register>List your business</button></div>
       </div>
       <!-- Filled with featured (best rated) businesses by js/ui-browse.js; these examples show if that fails -->
       <section class="hero-notes" aria-labelledby="hn-h">
@@ -38,30 +38,19 @@
     </div>
   </section>
 
-  <div class="marquee" role="region" aria-labelledby="mq-h"><h2 class="mq-label" id="mq-h">Top businesses this week</h2><ol class="sr" id="top-sr"></ol><div class="mq-scroll" aria-hidden="true"><div class="track" id="track"></div></div></div>
 
-  <section class="wrap browse" id="browse" aria-labelledby="browse-h">
-    <div class="browse-head">
-      <h2 id="browse-h">Browse the Board</h2>
-      <p>Hair, nails, food and photos from businesses run by students. Pick a category, choose the type, then search and filter.</p>
+  <section class="wrap home-cats" aria-labelledby="cats-h">
+    <div class="sec-head">
+      <h2 id="cats-h">Find something</h2>
+      <a class="btn ghost" href="discover.html">Search everything</a>
     </div>
-
-    <form class="search" role="search" id="search-form">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <label class="sr" for="q">Search the Board</label>
-      <input id="q" type="search" placeholder="Search braids, cakes, nail art" autocomplete="off">
-      <button class="btn pink" type="submit">Search</button>
-    </form>
-
-    <div class="lanes" id="lanes" role="tablist" aria-label="Board sections"></div>
-    <div class="tiles" id="tiles" role="group" aria-label="Choose a category"></div>
-    <div class="catpanel" id="catpanel" hidden></div>
-    <div class="filters" id="filters" hidden></div>
-
-    <!-- Sponsored spotlight: businesses pay to appear here (js/ui-promo.js) -->
-    <div class="promo-c" id="promo-c" hidden></div>
-    <p class="sr" id="status" aria-live="polite"></p>
-    <div class="grid" id="grid" role="tabpanel"></div>
+    <div class="tiles" role="list">
+      <a class="tile" role="listitem" data-cat="Hair" href="discover.html?cat=Hair" style="--tilt:-1.4deg"><span class="pin" aria-hidden="true"></span><b>Hair</b><span class="tsub">Barbers, Braids</span></a>
+      <a class="tile" role="listitem" data-cat="Nails" href="discover.html?cat=Nails" style="--tilt:1deg"><span class="pin" aria-hidden="true"></span><b>Nails</b><span class="tsub">Gel &amp; BIAB, Acrylics, Nail art</span></a>
+      <a class="tile" role="listitem" data-cat="Food" href="discover.html?cat=Food" style="--tilt:-0.6deg"><span class="pin" aria-hidden="true"></span><b>Food</b><span class="tsub">Cakes &amp; bakes, Meal prep, Hot meals, Snacks</span></a>
+      <a class="tile" role="listitem" data-cat="Photography" href="discover.html?cat=Photography" style="--tilt:1.3deg"><span class="pin" aria-hidden="true"></span><b>Photography</b><span class="tsub">Grad shoots, Portraits, Events</span></a>
+    </div>
+    <p class="home-socs"><a href="discover.html?tab=socs">Looking for a society instead? See all societies</a></p>
   </section>
 
   <section class="wrap" aria-labelledby="join-h">

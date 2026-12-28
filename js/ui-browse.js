@@ -7,7 +7,7 @@ const B={sort:'',minRating:0,facets:{},tab:'services',cat:null,sub:null,term:'',
 
 /* ---------- top strip ---------- */
 async function loadTop(){
-  if(!onHome)return;
+  if(!$('track'))return;
   try{
     const items=(await API.top()).items;
     if(!items.length){$$('track').parentElement.parentElement.hidden=true;return}
@@ -17,6 +17,8 @@ async function loadTop(){
     $$('top-sr').innerHTML=items.map(x=>`<li><a href="${esc(bizUrl(x.id))}">${esc(x.name)}</a>${rated(x)?`, rated ${x.rating.toFixed(1)} from ${x.reviewCount} review${x.reviewCount>1?'s':''}`:''}</li>`).join('');
   }catch(_){$$('track').parentElement.parentElement.hidden=true}
 }
+
+document.querySelectorAll('.home-cats .tile').forEach(t=>{const c=CAT[t.dataset.cat];if(c)t.querySelector('.pin').insertAdjacentHTML('afterend',svg(ICONS[c.i],26,1.8))});
 
 /* ---------- tiles + tabs ---------- */
 $$('tiles').innerHTML=TILES.map((t,i)=>`<button class="tile" type="button" data-cat="${t}" aria-pressed="false" style="--tilt:${[-1.4,1,-0.6,1.3][i%4]}deg"><span class="pin" aria-hidden="true"></span>${svg(ICONS[CAT[t].i],26,1.8)}<b>${t}</b><span class="tsub">${esc((SUBS[t]||[]).join(', '))}</span></button>`).join('');
@@ -151,7 +153,7 @@ async function loadListings(append){
 }
 /* Hero notes: up to six featured businesses (the best rated, as on How it works), each pinned as a sticky note */
 async function loadHeroNotes(){
-  if(!onHome)return;
+  if(!$('hero-notes'))return;
   try{
     const items=((await API.listings({kind:'services',sort:'top',limit:6})).items||[]).filter(x=>x.reviewCount);
     if(!items.length)return;

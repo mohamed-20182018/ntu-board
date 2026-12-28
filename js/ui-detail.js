@@ -90,7 +90,7 @@ function drawDetailLoading(){
 function drawDetailError(msg,id){
   $('dtitle').textContent='Could not open this listing';
   $('dbody').removeAttribute('aria-busy');
-  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p>${id?'<button class="btn dark sm" type="button" id="d-retry">Try again</button>':'<a class="btn dark sm" href="index.html#browse">Back to the Board</a>'}</div>`;
+  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p>${id?'<button class="btn dark sm" type="button" id="d-retry">Try again</button>':'<a class="btn dark sm" href="discover.html">Back to Discover</a>'}</div>`;
   if(id)$('d-retry').addEventListener('click',()=>loadDetail(id));
 }
 function drawDetail(){

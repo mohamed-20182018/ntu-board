@@ -19,7 +19,7 @@
     API.verifyEmail(tok).then(u=>{
       setUser(u);
       box.innerHTML=`<h2>You’re in, ${first(u)}</h2><p>Your email is confirmed and you’re logged in.</p>
-        <div class="row-btns" style="justify-content:flex-start;margin-top:14px"><a class="btn pink" href="index.html#browse">Browse the Board</a>${u.type==='business'?'<button class="btn" type="button" id="acct-list">List your business</button>':''}</div>`;
+        <div class="row-btns" style="justify-content:flex-start;margin-top:14px"><a class="btn pink" href="discover.html">Discover businesses</a>${u.type==='business'?'<button class="btn" type="button" id="acct-list">List your business</button>':''}</div>`;
     },err=>fail('That link didn’t work',errMsg(err),'<button class="btn pink" type="button" data-auth="in">Log in</button>'));
   }
 
@@ -45,7 +45,7 @@
         const u=await API.resetPassword(tok,pw);
         setUser(u);
         box.innerHTML=`<h2>Password changed</h2><p>You’re logged in as ${first(u)}. Any other devices have been logged out.</p>
-          <div class="row-btns" style="justify-content:flex-start;margin-top:14px"><a class="btn pink" href="index.html#browse">Browse the Board</a></div>`;
+          <div class="row-btns" style="justify-content:flex-start;margin-top:14px"><a class="btn pink" href="discover.html">Discover businesses</a></div>`;
       }catch(err){
         done();
         if(err.code==='invalid_token')fail('That link didn’t work',errMsg(err),'<button class="btn pink" type="button" data-auth="forgot">Ask for a new link</button>');
