@@ -1092,3 +1092,40 @@ footer{border-top:1px solid var(--rule)}
 .dprof.tw .av{border-color:var(--surface)}
 .hlb .in{border-color:var(--surface)}
 .chipbtn,.fsel select{background-color:var(--surface)}
+
+/* Hero: featured businesses as sticky notes you can click */
+.hero-notes{display:grid;gap:14px;align-content:center}
+.hn-h{font-size:15px;font-weight:700;letter-spacing:0;color:var(--ink);text-shadow:0 1px 0 rgba(255,246,228,.45)}
+.hero-board .stickers{pointer-events:auto}
+a.sticker{text-decoration:none;color:var(--paper-ink);transition:transform .18s ease,box-shadow .18s ease}
+a.sticker:hover{transform:rotate(0deg) translateY(-3px);box-shadow:0 1px 1px rgba(40,30,20,.16),0 20px 24px -14px rgba(40,30,20,.55)}
+a.sticker:focus-visible{outline:3px solid var(--pink);outline-offset:4px}
+.sticker .sk-k{font-size:13px;color:var(--paper-muted)}
+a.sticker b{font-size:17px;line-height:1.2;overflow-wrap:anywhere}
+.sticker .sk-m{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:var(--paper-muted);font-variant-numeric:tabular-nums}
+.sticker .stars{display:inline-flex;color:#B07A12}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hn-h{text-shadow:none}}
+:root[data-theme="dark"] .hn-h{text-shadow:none}
+@media (prefers-reduced-motion:reduce){a.sticker{transition:none}}
+
+/* Top businesses strip: the opposite material to the page, so it stands out —
+   a dark felt band on the light board, a light cork band on the dark board — with metal rails. */
+.marquee{
+  background:radial-gradient(rgba(255,255,255,.05) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(0,0,0,.45) .8px,transparent 1.3px) 3px 4px/11px 11px,#2A2622;
+  border-block:7px solid transparent;border-image:linear-gradient(180deg,#F2F3F5,#AEB4BA) 1;
+  box-shadow:inset 0 4px 10px rgba(0,0,0,.55),inset 0 -4px 10px rgba(0,0,0,.45)}
+.mq-label{color:#F6F1E8;text-shadow:none;border-right:1px solid rgba(255,255,255,.18)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .marquee{
+    background:radial-gradient(rgba(112,76,40,.30) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(255,246,228,.40) .8px,transparent 1.3px) 3px 4px/11px 11px,#C9A97C;
+    border-image:linear-gradient(180deg,#8A9097,#41464B) 1;box-shadow:inset 0 4px 10px rgba(70,45,20,.45),inset 0 -4px 10px rgba(70,45,20,.35)}
+  :root:not([data-theme="light"]) .mq-label{color:#2B2621;border-color:rgba(43,38,33,.25)}
+}
+:root[data-theme="dark"] .marquee{
+  background:radial-gradient(rgba(112,76,40,.30) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(255,246,228,.40) .8px,transparent 1.3px) 3px 4px/11px 11px,#C9A97C;
+  border-image:linear-gradient(180deg,#8A9097,#41464B) 1;box-shadow:inset 0 4px 10px rgba(70,45,20,.45),inset 0 -4px 10px rgba(70,45,20,.35)}
+:root[data-theme="dark"] .mq-label{color:#2B2621;border-color:rgba(43,38,33,.25)}
+/* Search: a rectangle like the rest of the paper, not a pill */
+.search{border-radius:10px;padding:7px 7px 7px 20px}
+.search .btn{border-radius:7px}
+.search:focus-within{outline-offset:2px}
