@@ -1129,3 +1129,61 @@ a.sticker b{font-size:17px;line-height:1.2;overflow-wrap:anywhere}
 .search{border-radius:10px;padding:7px 7px 7px 20px}
 .search .btn{border-radius:7px}
 .search:focus-within{outline-offset:2px}
+
+/* ===== Polish pass: one spacing rhythm, one heading scale, thin rules everywhere ===== */
+/* Section headings: page titles 56–64, section titles ~30, small titles 22 */
+.browse-head h2{font-size:clamp(30px,4vw,44px);font-weight:700;letter-spacing:-.03em}
+.browse-head p{font-size:17px;max-width:52ch}
+.pc-label{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.hn-h{font-size:14px}
+
+/* Browse: tabs, then categories, filters, sponsored, results, with even gaps */
+.browse{padding-top:56px}
+.browse-head{margin-bottom:24px}
+.lanes{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:28px}
+.lane{flex-direction:row;align-items:center;gap:0;padding:10px 18px;border-radius:10px}
+.lane h3{font-size:16px;gap:10px;justify-content:flex-start}
+.lane .n{font-family:var(--body);font-weight:600;font-size:13px;min-width:24px;padding:2px 7px;border-radius:999px;background:var(--chip);text-align:center}
+.lane p{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lane[aria-selected="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink);box-shadow:none}
+.lane[aria-selected="true"] .n{background:rgba(255,255,255,.18);color:inherit}
+.tiles{margin-top:28px}
+.filters{margin-top:24px;gap:10px 18px}
+.promo-c{margin-top:36px}
+#grid{margin-top:28px}
+.marquee + .browse{padding-top:56px}
+
+/* Cards: the business name leads, details follow in one column */
+.card-body{gap:8px}
+.card .who{margin-bottom:4px}
+.card h3{font-size:18px}
+
+/* Thin rules instead of the old dashed lines (upload boxes keep a dashed edge: it means "drop here") */
+.contact,.acc-p{border-top:1px solid var(--rule)}
+.mrow{border-bottom:1px solid var(--rule)}
+.flegal{border-top:1px solid var(--rule)}
+.empty,.state,.rvlock,.rvform,.upgrade{border:1px solid var(--rule);border-radius:10px}
+.addph{border:1.5px dashed color-mix(in srgb,var(--ink) 40%,transparent);border-radius:10px}
+.st-row{border-bottom:1px solid rgba(23,19,31,.18)}
+
+/* Footer: all five columns on one row on wide screens; tidier sizes */
+footer{margin-top:64px;padding-block:28px 32px}
+.fcols{grid-template-columns:1.5fr repeat(4,1fr);gap:28px}
+@media (max-width:980px){.fcols{grid-template-columns:repeat(3,1fr)}.fbrand{grid-column:1/-1}}
+@media (max-width:560px){.fcols{grid-template-columns:1fr 1fr}}
+.fbrand p{max-width:32ch;color:var(--muted);font-size:15px}
+.big{font-size:clamp(48px,11vw,124px);margin-top:20px;opacity:.9}
+
+/* Top strip label: two lines, not three */
+.mq-label{max-width:none;width:168px;padding:0 20px;font-size:14px}
+@media (max-width:640px){.mq-label{width:104px;padding:0 12px;font-size:12px}}
+
+/* Business page: no big gap above the footer, bigger photos, comfortable reading width */
+.biz-wrap{padding-block:18px 8px}
+.biz .dphotos{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.biz #dbody>p,.biz .dsec>p{max-width:70ch}
+.biz .hls{gap:20px}
+.filters{justify-content:center}
+@media (max-width:560px){.lanes{flex-wrap:nowrap}.lane{padding:9px 12px}.lane h3{font-size:15px;gap:8px}}
+.pc .pv img,.card.pwide .pv img{inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px)}
+@media (max-width:560px){.tiles{grid-template-columns:1fr 1fr;gap:14px}.tile{min-height:0;padding:26px 14px 14px}.tile b{font-size:17px}.tile .tsub{font-size:13px}}

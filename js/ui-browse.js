@@ -72,7 +72,7 @@ function cardHTML(it){
   return `<article class="card">
     ${head}
     <div class="card-body">
-      ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div><span class="cat">${esc(it.cat)}</span>`:`<span class="cat">${esc(it.cat)}</span>`}
+      ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div>`:`<span class="cat">${esc(it.cat)}</span>`}
       <h3>${kind==='services'&&!it.preview?`<a class="cardlink" href="${esc(bizUrl(it.id))}">${esc(it.name)}</a>`:esc(it.name)}</h3>
       ${kind==='services'&&whereText(it)?`<p class="near">${PIN_ICON}${esc(whereText(it))}</p>`:''}
       ${kind==='services'?`<div class="rate">${n&&it.rating!=null?`${stars(it.rating)}<span>${it.rating.toFixed(1)} (${n})</span>`:'<span>No reviews yet</span>'}</div>`:''}
