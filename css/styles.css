@@ -1330,3 +1330,26 @@ a.slip:focus-visible,.slip-all:focus-visible{outline:3px solid var(--pink);outli
 /* On Discover the strip sits inside the results column, so let it run the full width of the page */
 body{overflow-x:clip}
 .browse .marquee{margin:36px calc(50% - 50vw + var(--frame-w)) 0}
+
+/* ===== Buttons in the board's own colours =====
+   Main actions (List a business, View profile, Search): dark cork brown. Everyday buttons (Sign up): kraft paper.
+   "Dark" buttons: near-black brown. Pink stays for the pins, focus rings and badges. */
+:root{
+  --btn-main:#4A3424; --btn-main-ink:#FBF3E6; --btn-main-hi:#5C4230;
+  --btn-kraft:#EBD9B4; --btn-kraft-ink:#2B2621; --btn-kraft-line:#8A6A47; --btn-kraft-hi:#F2E4C6;
+  --btn-dark:#2A201A; --btn-dark-ink:#FBF3E6;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--btn-main:#D2B48A;--btn-main-ink:#241A12;--btn-main-hi:#DEC39D;--btn-kraft:#3A2E24;--btn-kraft-ink:#F4EBDD;--btn-kraft-line:#7A6048;--btn-kraft-hi:#45372B;--btn-dark:#EFE4D2;--btn-dark-ink:#241A12}
+}
+:root[data-theme="dark"]{--btn-main:#D2B48A;--btn-main-ink:#241A12;--btn-main-hi:#DEC39D;--btn-kraft:#3A2E24;--btn-kraft-ink:#F4EBDD;--btn-kraft-line:#7A6048;--btn-kraft-hi:#45372B;--btn-dark:#EFE4D2;--btn-dark-ink:#241A12}
+.btn{background:var(--btn-kraft);color:var(--btn-kraft-ink);border-color:var(--btn-kraft-line)}
+.btn:hover{background:var(--btn-kraft-hi)}
+.btn.pink{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}
+.btn.pink:hover{background:var(--btn-main-hi);border-color:var(--btn-main-hi)}
+.btn.dark{background:var(--btn-dark);color:var(--btn-dark-ink);border-color:var(--btn-dark)}
+.btn.ghost{background:var(--surface);color:var(--ink);border-color:color-mix(in srgb,var(--ink) 35%,transparent)}
+.btn.ghost:hover{background:var(--surface);border-color:var(--ink)}
+.lane[aria-selected="true"]{background:var(--btn-main);border-color:var(--btn-main);color:var(--btn-main-ink)}
+.lane[aria-selected="true"] .n{background:rgba(255,255,255,.2)}
+.typebtn[aria-pressed="true"]{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}
