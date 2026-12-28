@@ -1,5 +1,5 @@
 /* Database access.
- * Production / Vercel: Postgres (Neon) through DATABASE_URL.
+ * Production / Vercel: Postgres (Neon) through APP_DATABASE_URL (limited account) or DATABASE_URL.
  * Local development: PGlite, a real Postgres that runs inside Node and saves to .data/pglite (no install).
  * Every query uses $1, $2 ... parameters. Never build SQL by joining strings with user input. */
 const fs = require('fs');
@@ -9,7 +9,8 @@ const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 let impl = null, readyP = null;
 
 function make() {
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  /* APP_DATABASE_URL: the limited account the site runs as (Neon manages DATABASE_URL, the owner account, itself). */
+  const url = process.env.APP_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (url) {
     const { Pool } = require('pg');
     /* Always encrypt and check the database's certificate, except for a database on this computer. */

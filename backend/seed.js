@@ -35,7 +35,7 @@ async function seed(opts) {
   opts = opts || {};
   /* The example listings come with made-up reviews. Showing those to real students would be fake reviews
      (banned under the UK's DMCC Act 2024), so they are only ever added to a local database. */
-  if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
+  if (process.env.APP_DATABASE_URL || process.env.DATABASE_URL || process.env.POSTGRES_URL) {
     throw new Error('Example listings (with made-up reviews) are only for local testing and are never added to a real database.');
   }
   const demo = opts.demo !== undefined ? opts.demo : !(process.env.DATABASE_URL || process.env.POSTGRES_URL);

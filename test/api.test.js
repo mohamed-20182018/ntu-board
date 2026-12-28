@@ -2,7 +2,7 @@
 process.env.PGLITE_DIR = 'memory';
 process.env.QUIET_EMAIL = '1';
 process.env.QUIET_AUDIT = '1';
-delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL; delete process.env.RESEND_API_KEY; delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.APP_DATABASE_URL; delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL; delete process.env.RESEND_API_KEY; delete process.env.BLOB_READ_WRITE_TOKEN;
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
