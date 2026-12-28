@@ -7,7 +7,9 @@ class ApiError extends Error {
 const API = (() => {
   const cfg = Object.assign({ mode: 'mock', apiBase: '/api/v1', useCookies: false, pollMs: null, mockLatency: [120, 320], mockPersist: true, demoLogins: false }, window.BOARD_CONFIG || {});
   const isMock = cfg.mode === 'mock';
-  const TOKEN_KEY = 'board.token', MOCK_KEY = 'board.mock.v3', AUTHED_KEY = 'board.authed';
+  /* Supabase: real listings are read from (and new ones sent to) Supabase; the rest is the in-browser demo. */
+  const SB = isMock && cfg.supabase && cfg.supabase.url && cfg.supabase.key ? cfg.supabase : null;
+  const TOKEN_KEY = 'board.token', MOCK_KEY = SB ? 'board.demo.sb1' : 'board.mock.v3', AUTHED_KEY = 'board.authed';
   /* With cookies (the real backend) the session lives in an HttpOnly cookie that scripts cannot read.
      We only keep a "probably logged in" hint here, so the page knows to ask the server who you are. */
   const cookieMode = !isMock && cfg.useCookies;
@@ -23,9 +25,57 @@ const API = (() => {
     let state = null;
     if (cfg.mockPersist) { try { state = JSON.parse(store.get(MOCK_KEY)); } catch (_) {} }
     mock = new MockServer({
-      state: state && state.listings ? state : null,
+      state: state && state.listings ? state : null, external: !!SB, autoReply: !SB,
       onChange: s => { if (!cfg.mockPersist) return; clearTimeout(saveT); saveT = setTimeout(() => store.set(MOCK_KEY, JSON.stringify(s)), 200); }
     });
+  }
+
+  /* ---------- Supabase listings ---------- */
+  const SB_SUBS = { Hair: ['Barbers', 'Braids'], Nails: ['Gel & BIAB', 'Acrylics', 'Nail art'], Lashes: [], Food: ['Cakes & bakes', 'Meal prep', 'Hot meals', 'Snacks'], Photography: ['Grad shoots', 'Portraits', 'Events'] };
+  const SUB_TO_CAT = {}; Object.keys(SB_SUBS).forEach(c => SB_SUBS[c].forEach(s => { SUB_TO_CAT[s] = c; }));
+  const SB_AREAS = ['City centre', 'Lenton', 'Radford', 'Beeston', 'West Bridgford', 'Sneinton', 'Online'];
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  function rowToListing(kind, r) {
+    const base = { id: (kind === 'services' ? 'sb_b_' : 'sb_s_') + r.id, kind, status: 'live', external: true, example: false, ownerId: 'u_supabase',
+      name: txt(r.name, 80) || 'Untitled', desc: txt(r.description, 300), contact: txt(r.contact, 120), avatarId: null, bannerId: null, photoIds: [],
+      policy: null, sections: [], promoted: r.promoted === true, createdAt: r.created_at || new Date().toISOString() };
+    if (kind === 'services') {
+      const what = txt(r.what, 40), price = txt(r.price, 30).replace(/^from\s*/i, ''), loc = txt(r.location, 60);
+      const area = SB_AREAS.find(a => a.toLowerCase() === loc.toLowerCase()) || null;
+      return Object.assign(base, { cat: SUB_TO_CAT[what] || (SB_SUBS[what] ? what : 'Other'), sub: what || null, area,
+        meta: [loc].filter(Boolean), menu: price ? [{ group: null, items: [{ name: what || 'Price', price }] }] : [] });
+    }
+    return Object.assign(base, { cat: txt(r.what, 40) || 'Other', sub: null, area: null, menu: [], meta: txt(r.meet, 120).split(',').map(s => s.trim()).filter(Boolean) });
+  }
+  async function sbGet(table) {
+    const res = await fetch(SB.url + '/rest/v1/' + table + '?select=*&order=created_at.desc', { headers: { apikey: SB.key, Accept: 'application/json' } });
+    if (!res.ok) throw new Error(table + ' ' + res.status);
+    return res.json();
+  }
+  let sbLoaded = null;
+  const sbReady = () => {
+    if (!SB) return Promise.resolve();
+    if (!sbLoaded) sbLoaded = Promise.all([sbGet('businesses'), sbGet('societies')])
+      .then(([b, s]) => mock.setExternal(b.map(r => rowToListing('services', r)).concat(s.map(r => rowToListing('socs', r)))))
+      .catch(e => { console.warn('[board] could not load listings from Supabase', e); mock.setExternal([]); sbLoaded = null; });
+    return sbLoaded;
+  };
+  /* A new listing goes to Supabase and waits there until it's approved. Pictures stay in this browser. */
+  async function sbCreate(b) {
+    const priceOf = () => { const v = [].concat(...(b.menu || []).filter(g => g.group !== 'Add-ons').map(g => (g.items || []).map(i => { const m = String(i.price).match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }))).filter(x => !isNaN(x)); return v.length ? 'From £' + Math.min(...v) : ''; };
+    const table = b.kind === 'services' ? 'businesses' : 'societies';
+    const row = b.kind === 'services'
+      ? { name: txt(b.name, 80), what: txt(b.sub || b.cat, 40), price: txt(priceOf(), 30), location: txt(b.area || (b.meta || [])[0], 60), description: txt(b.desc, 300), contact: txt(b.contact, 120) }
+      : { name: txt(b.name, 80), what: txt(b.cat, 40), meet: txt((b.meta || []).join(', '), 120), description: txt(b.desc, 300), contact: txt(b.contact, 120) };
+    if (!row.name || !row.contact) throw new ApiError(400, 'validation_failed', 'Add a name and a way to contact you.');
+    let res;
+    try { res = await fetch(SB.url + '/rest/v1/' + table, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(row) }); }
+    catch (_) { throw new ApiError(0, 'network', 'Can’t reach the Board right now. Check your connection and try again.'); }
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      throw new ApiError(res.status, 'error', /too many/i.test(t) ? 'Lots of listings are being sent right now. Try again in an hour.' : 'We couldn’t send your listing. Check the details and try again.');
+    }
+    return { id: 'pending', kind: b.kind, name: row.name, status: 'pending' };
   }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -47,6 +97,7 @@ const API = (() => {
     o = o || {};
     const query = {}; Object.keys(o.query || {}).forEach(k => { if (o.query[k] != null && o.query[k] !== '') query[k] = o.query[k]; });
     if (isMock) {
+      await sbReady();
       const [a, b] = cfg.mockLatency || [0, 0];
       await sleep(a + Math.random() * (b - a));
       const upload = o.file ? await fileToUpload(o.file, o.purpose) : null;
@@ -109,7 +160,8 @@ const API = (() => {
 
     listings: (params, o) => get('/listings', params, o),
     listing: async (id, o) => (await get('/listings/' + encodeURIComponent(id), null, o)).listing,
-    createListing: async b => (await post('/listings', b)).listing,
+    createListing: async b => (SB ? sbCreate(b) : (await post('/listings', b)).listing),
+    isSupabase: !!SB,
     myListings: async () => (await get('/me/listings')).items,
     myProfile: () => get('/me/profile'),
     saveProfile: b => post('/me/profile', b),

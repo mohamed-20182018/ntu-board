@@ -24,7 +24,7 @@
 
   document.getElementById('site-footer').outerHTML=`<footer id="site-footer">
   <div class="wrap">
-    <div class="notice" id="demo-note"><span class="pin" aria-hidden="true"></span><div><strong>This is a demo.</strong> Every listing here is an example and nothing is live yet. Try signing up, messaging a business or listing your own.</div></div>
+    <div class="notice" id="demo-note"><span class="pin" aria-hidden="true"></span><div>${API.isSupabase?'<strong>Listings are sent in by students and checked before they appear.</strong> Accounts, messaging and reviews are a demo for now: they’re only kept in this browser, so don’t use a real password.':'<strong>This is a demo.</strong> Every listing here is an example and nothing is live yet. Try signing up, messaging a business or listing your own.'}</div></div>
     <div class="fcols">
       <div class="fbrand"><a class="logo" href="index.html"><span class="pin" aria-hidden="true"></span>the Board</a><p>Student businesses and societies in one place. Made by students, for students.</p></div>
       <nav aria-label="Find things"><h3>Find</h3><a href="index.html#browse">Browse everything</a><a href="index.html?cat=Hair#browse">Hair</a><a href="index.html?cat=Food#browse">Food</a><a href="index.html?cat=Nails#browse">Nails</a><a href="index.html?cat=Photography#browse">Photography</a><a href="index.html?tab=socs#browse">Societies</a></nav>

@@ -15,11 +15,22 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme:dark){
-  :root{
+  :root:not([data-theme="light"]){
     --bg:#120F19; --surface:#1D1828; --ink:#F3F0FA; --muted:#A79FBA; --line:#F3F0FA; --shadow:#000000; --chip:#2A2338;
     --pink:#FF6A9C;
   }
 }
+:root[data-theme="dark"]{
+    --bg:#120F19; --surface:#1D1828; --ink:#F3F0FA; --muted:#A79FBA; --line:#F3F0FA; --shadow:#000000; --chip:#2A2338;
+    --pink:#FF6A9C;
+}
+
+/* ===== Settings / theme toggle ===== */
+.theme-fab{position:fixed;right:18px;bottom:18px;z-index:30;width:52px;height:52px;border:2px solid var(--line);border-radius:50%;background:var(--surface);color:var(--ink);display:grid;place-items:center;box-shadow:3px 3px 0 var(--shadow);transition:transform .12s,box-shadow .12s}
+.theme-fab:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--shadow)}
+.theme-fab:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--shadow)}
+@media (max-width:640px){.theme-fab{right:14px;bottom:14px;width:46px;height:46px}}
+.mtog.tri{grid-template-columns:1fr 1fr 1fr}
 
 /* ===== Base ===== */
 *{box-sizing:border-box}
@@ -738,6 +749,7 @@ textarea{resize:vertical;min-height:84px}
 .pf-del p{margin:0 0 10px}
 .pf-del .f input{width:100%}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.danger{color:#ff7aa0}}
+:root[data-theme="dark"] .btn.danger{color:#ff7aa0}
 .ts:empty{display:none}.ts{margin:4px 0 12px;min-height:65px}
 
 /* Privacy notice and terms */
@@ -750,3 +762,9 @@ textarea{resize:vertical;min-height:84px}
 .ltable{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:15px}
 .ltable th,.ltable td{text-align:left;padding:10px;border-bottom:2px solid var(--line);vertical-align:top}
 mark.todo{background:var(--butter);color:var(--onpop);padding:0 4px;border-radius:4px;font-weight:700}
+
+/* ===== Static pages (how it works, privacy, terms): simple header and footer, no scripts ===== */
+.sbar .pill{padding:8px 8px 8px 20px}
+.flinks{display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0}
+.flinks a{font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.flinks a[aria-current="page"]{text-decoration-thickness:3px;text-decoration-color:var(--pink)}

@@ -2,6 +2,8 @@
 
 How the Board is protected, what the owner has to set up, how to handle problems, and what to check regularly.
 
+For the Supabase-backed live site on `main`, see `SECURITY-SUPABASE.md`.
+
 ## What the code already does
 
 | Area | How |

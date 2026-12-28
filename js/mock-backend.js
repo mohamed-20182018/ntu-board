@@ -38,6 +38,8 @@
     constructor(opts) {
       this.opts = Object.assign({ state: null, onChange: null, demoActAsAnyOwner: false, autoReply: true }, opts || {});
       this.s = this.opts.state || this._seed();
+      /* external: listings come from outside (Supabase) via setExternal(); no example listings, reviews or chats */
+      if (this.opts.external) { this.s.listings = this.s.listings.filter(l => !l.example && !l.external); this._prune(); }
       this.s.lateFees = this.s.lateFees || [];
     }
 
@@ -75,6 +77,20 @@
       return s;
     }
 
+    /* Replace the outside listings (from Supabase) and drop anything that pointed at listings that are gone. */
+    setExternal(list) {
+      this.s.listings = this.s.listings.filter(l => !l.external && !l.example).concat(list || []);
+      this._prune(); this._changed();
+    }
+    _prune() {
+      const ids = new Set(this.s.listings.map(l => l.id));
+      this.s.reviews = this.s.reviews.filter(r => ids.has(r.listingId));
+      this.s.threads = this.s.threads.filter(t => ids.has(t.listingId));
+      const tids = new Set(this.s.threads.map(t => t.id));
+      this.s.messages = this.s.messages.filter(m => tids.has(m.threadId));
+      this.s.appointments = this.s.appointments.filter(a => ids.has(a.listingId));
+      this.s.lateFees = (this.s.lateFees || []).filter(f => ids.has(f.listingId));
+    }
     _changed() { if (this.opts.onChange) this.opts.onChange(this.s); }
     reset() { this.s = this._seed(); this._changed(); }
 
@@ -401,6 +417,8 @@
     _openThread(user, b) {
       const l = this._listing(str(b.listingId, 80));
       need(l.kind === 'services', 400, 'validation_failed', 'You can only message businesses.');
+      /* Messages on the Board are still a demo, so nobody at a real listing would see them. */
+      need(!l.external, 400, 'validation_failed', 'Messaging on the Board isn’t live yet. Contact them directly: ' + l.contact);
       need(l.ownerId !== user.id, 400, 'validation_failed', 'That is your own listing.');
       let t = this.s.threads.find(x => x.clientId === user.id && x.listingId === l.id), created = false;
       if (!t) { t = { id: rid('th'), listingId: l.id, clientId: user.id, createdAt: new Date().toISOString(), unread: { client: 0, business: 0 }, completed: false }; this.s.threads.unshift(t); created = true; }

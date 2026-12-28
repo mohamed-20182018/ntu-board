@@ -13,7 +13,7 @@ function reviewBox(it){
   const v=dRev.viewer;
   if(v.reason==='already_reviewed')return `<div class="rvlock" role="status"><b>Thanks, you've reviewed this business.</b> Each student can leave one review per business.</div>`;
   if(v.reason==='login')return `<div class="rvlock"><b>Log in to leave a review.</b> Reviews are for signed-in students who've had an appointment with this business.<br><button class="btn pink sm" type="button" data-auth="in" style="margin-top:10px">Log in or sign up</button></div>`;
-  if(v.reason==='no_appointment')return `<div class="rvlock"><b>Reviews are for students who've had an appointment.</b> Once your appointment with ${esc(it.name)} is marked complete, you can leave one review.${API.isMock?'<br><button class="link" type="button" id="demo-done">Demo only: pretend I\'ve had an appointment</button>':''}</div>`;
+  if(v.reason==='no_appointment')return `<div class="rvlock"><b>Reviews are for students who've had an appointment.</b> Once your appointment with ${esc(it.name)} is marked complete, you can leave one review.${API.isMock&&!it.external?'<br><button class="link" type="button" id="demo-done">Demo only: pretend I\'ve had an appointment</button>':''}</div>`;
   return `<form class="rvform" id="rvf" novalidate>
         <p class="hint" style="margin:0 0 8px">Posting as ${esc(USER?USER.name:'you')}</p>
         <div class="f"><label for="rv-s">Rating</label><select id="rv-s"><option value="">Choose</option>${[5,4,3,2,1].map(x=>`<option value="${x}">${x} out of 5</option>`).join('')}</select></div>
