@@ -149,14 +149,14 @@ async function loadListings(append){
   drawGrid();
   if(!append&&typeof loadPromo==='function')loadPromo();
 }
-/* Hero notes: four featured businesses (the best rated, as on How it works), each pinned as a sticky note */
+/* Hero notes: up to six featured businesses (the best rated, as on How it works), each pinned as a sticky note */
 async function loadHeroNotes(){
   if(!onHome)return;
   try{
-    const items=((await API.listings({kind:'services',sort:'top',limit:4})).items||[]).filter(x=>x.reviewCount);
+    const items=((await API.listings({kind:'services',sort:'top',limit:6})).items||[]).filter(x=>x.reviewCount);
     if(!items.length)return;
     const el=$('hero-notes');
-    el.innerHTML=items.map((x,i)=>`<a class="sticker ${'abcd'[i]}" href="${esc(bizUrl(x.id))}"><span class="sk-k">${esc(x.sub||x.cat)}</span><b>${esc(x.name)}</b><span class="sk-m">${stars(x.rating,11)} ${x.rating.toFixed(1)}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></a>`).join('');
+    el.innerHTML=items.map((x,i)=>`<a class="sticker ${'abcdef'[i]}" href="${esc(bizUrl(x.id))}"><span class="sk-k">${esc(x.sub||x.cat)}</span><b>${esc(x.name)}</b><span class="sk-m">${stars(x.rating,11)} ${x.rating.toFixed(1)}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></a>`).join('');
     el.removeAttribute('aria-hidden');$('hn-h').hidden=false;
   }catch(_){}
 }

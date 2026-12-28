@@ -1209,3 +1209,26 @@ footer{margin-top:64px;padding-block:28px 32px}
 .adempty p{margin:0}
 .adfoot{margin:0}
 @media (max-width:640px){.adrow{grid-template-columns:1fr}.adrow-act{flex-direction:row;flex-wrap:wrap;min-width:0}}
+
+/* Featured notes: six, scattered at different angles and heights like notes pinned up by different people */
+.hero-board{grid-template-columns:minmax(0,1.35fr) minmax(300px,1.1fr)}
+.hero-board .stickers{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 16px;padding:8px 0 24px}
+.sticker{padding:24px 12px 12px}
+a.sticker b{font-size:16px}
+.sticker.a{background:var(--note-g);transform:rotate(-3deg) translate(-4px,6px)}
+.sticker.b{background:var(--note-y);transform:rotate(2.5deg) translateY(30px);margin:0}
+.sticker.c{background:var(--note-p);transform:rotate(-1deg) translate(6px,-8px);margin:0}
+.sticker.d{background:var(--note-b);transform:rotate(1.8deg) translate(10px,4px);margin:0}
+.sticker.e{background:var(--note-o);transform:rotate(-2.4deg) translateY(36px)}
+.sticker.f{background:var(--note-l);transform:rotate(3deg) translate(-6px,2px)}
+a.sticker:hover{transform:rotate(0deg) translateY(-3px);z-index:2}
+@media (max-width:900px){
+  .hero-board{grid-template-columns:1fr}
+  .hero-board .stickers{grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:30px}
+}
+@media (max-width:560px){
+  .hero-board .stickers{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
+  .sticker.b,.sticker.e{transform:rotate(2deg) translateY(14px)}
+  .sticker.d{transform:rotate(-1.5deg) translateY(10px)}
+}
+@media (prefers-reduced-motion:reduce){a.sticker:hover{transform:none}}
