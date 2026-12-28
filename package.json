@@ -3,7 +3,7 @@
   "private": true,
   "description": "the Board: student businesses and societies. Static front end + Vercel API functions.",
   "engines": {
-    "node": ">=20"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "node --watch server/dev.js",
