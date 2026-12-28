@@ -1518,3 +1518,5 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 :root{--drawn-line:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14' preserveAspectRatio='none'%3E%3Cpath d='M2 9 C 25 4, 55 12, 98 6' fill='none' stroke='%23FF4F8B' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M6 11.5 C 35 8, 62 13, 95 9.5' fill='none' stroke='%23FF4F8B' stroke-width='1.8' stroke-linecap='round' opacity='.85'/%3E%3C/svg%3E")}
 .nav a.l[aria-current="page"],.flinks a[aria-current="page"]{text-decoration:none;background:var(--drawn-line) left bottom/100% 12px no-repeat;padding-bottom:10px}
 @media (max-width:900px){.nav.open a.l[aria-current="page"]{background-size:min(100%,140px) 12px;background-position:10px calc(100% - 4px)}}
+.check{line-height:1.45}.check span{flex:1;min-width:0}.check a{color:inherit;text-underline-offset:2px}.check input{accent-color:var(--btn-main)}
+.mtog button[aria-pressed="true"]{background:var(--btn-main);color:var(--btn-main-ink)}
