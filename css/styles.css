@@ -1061,3 +1061,34 @@ input[type=text],input[type=password],input[type=email],select,textarea,.mform i
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 6px 14px rgba(0,0,0,.55),inset 0 -2px 10px rgba(0,0,0,.4)}
 :root[data-theme="dark"] body{padding-inline:var(--frame-w)}
 :root[data-theme="dark"] .bar{top:var(--frame-w)}
+
+/* ===== Light mode: the whole page is a light brown cork board too =====
+   Both themes now work the same way: the page is the board, in a frame round the screen,
+   and sheets and notes are pinned straight onto it (no boxed boards inside the page).
+   The dark theme rules above are more specific, so they still win in dark mode. */
+:root{
+  --bg:#D8BD95; --muted:#4F4537; --chip:#F1E8DB;
+  --felt-tex:radial-gradient(rgba(112,76,40,.30) .8px,transparent 1.3px) 0 0/7px 7px,radial-gradient(rgba(255,246,228,.40) .8px,transparent 1.3px) 3px 4px/11px 11px;
+}
+body,.bar{background:var(--felt-tex),var(--bg)}
+:is(.board,#grid){border-width:0;border-radius:0;background:none;box-shadow:none}
+#grid,.hero-board{padding-inline:0}
+.marquee{background:rgba(255,250,240,.18);border-block:1px solid rgba(70,45,20,.2);box-shadow:none}
+body::before{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;
+  border:var(--frame-w) solid transparent;border-image:linear-gradient(150deg,#F6F7F8 0%,#BFC4CA 30%,#EEF0F2 52%,#A9AFB5 78%,#E2E5E8 100%) 1;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),inset 0 6px 14px rgba(70,45,20,.35),inset 0 -2px 10px rgba(70,45,20,.25)}
+body{padding-inline:var(--frame-w)}
+.bar{top:var(--frame-w)}
+/* the Societies/Student services tabs and filters sit on cork, so they need a paper background */
+.lane{background:var(--surface)}
+footer{background:rgba(255,250,240,.22)}
+.s-h{font-size:15px;font-weight:700;margin:6px 0 10px}
+.mtog{border:1px solid var(--rule);border-radius:10px}
+footer{border-top:1px solid var(--rule)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) footer{background:rgba(0,0,0,.18)}}
+:root[data-theme="dark"] footer{background:rgba(0,0,0,.18)}
+/* Things that borrowed the page colour now use paper, since the page colour is cork/felt */
+.sheet,.msheet.page,.mn-foot,.mpick .mbox,.typebtn{background-color:var(--surface)}
+.dprof.tw .av{border-color:var(--surface)}
+.hlb .in{border-color:var(--surface)}
+.chipbtn,.fsel select{background-color:var(--surface)}
