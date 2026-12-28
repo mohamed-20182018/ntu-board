@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="js/theme-boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Rankings | the Board</title>
+<meta name="description" content="The best-rated student businesses on the Board this week and of all time.">
+<link rel="preload" href="fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-page="rankings">
+
+<header id="site-header"></header>
+
+<main id="top">
+  <section class="wrap page-hero rk-hero">
+    <h1>Rankings</h1>
+    <p>The student businesses people rate best, this week and of all time.</p>
+  </section>
+  <section class="wrap rk" aria-label="Rankings">
+    <div class="rk-controls">
+      <div class="lanes rk-period" id="rk-period" role="group" aria-label="Time period"></div>
+      <div class="cp-types rk-cats" id="rk-cats" role="group" aria-label="Category"></div>
+    </div>
+    <p class="rk-how" id="rk-how"></p>
+    <div id="rk-list" aria-live="polite"></div>
+  </section>
+</main>
+<footer id="site-footer"></footer>
+<noscript><div class="wrap" style="padding-block:24px">The Board needs JavaScript.</div></noscript>
+
+<!-- Order matters: settings, demo backend (remove these two in production), API client, then the screens. -->
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/mock-backend.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-shell.js"></script>
+<script src="js/ui-theme.js"></script>
+<script src="js/ui-auth.js"></script>
+<script src="js/ui-browse.js"></script>
+<script src="js/ui-register.js"></script>
+<script src="js/ui-detail.js"></script>
+<script src="js/ui-messages.js"></script>
+<script src="js/ui-dashboard.js"></script>
+<script src="js/ui-promo.js"></script>
+<script src="js/ui-profile.js"></script>
+<script src="js/ui-rankings.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

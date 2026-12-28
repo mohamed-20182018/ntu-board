@@ -143,6 +143,7 @@ const API = (() => {
 
     meta: () => get('/meta'),
     top: () => get('/top'),
+    rankings: params => get('/rankings', params),
     recommended: params => get('/recommended', params),
     promoted: params => get('/promoted', params),
     areas: async () => (await get('/areas')).items,

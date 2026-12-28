@@ -113,6 +113,28 @@ async function detail(l) {
 const liveServices = () => db.q(LSEL + " where l.kind = 'services' and l.status = 'live' order by l.created_at desc");
 const distTo = (here, l) => (here && has(AREAS, l.area) && AREAS[l.area] ? km(here, AREAS[l.area]) : null);
 
+/* Rankings page. period=week: most reviews in the last 7 days, then that week's average rating.
+   period=all: a weighted rating (a few 5-star reviews don't beat many 4.8s), then review count.
+   Optional category. Up to 20, best first, each with rank and the numbers it was ranked on. */
+async function rankings(q) {
+  const period = q.period === 'all' ? 'all' : 'week', category = str(q.category, 40);
+  const limit = int(q.limit, 20, 1, 50);
+  const recent = await db.q(`select listing_id, count(*)::int as cnt, avg(rating)::float8 as avg from reviews
+                             where created_at > now() - interval '7 days' group by listing_id`);
+  const week = {}; recent.forEach(r => { week[r.listing_id] = r; });
+  let rows = (await liveServices()).filter(l => !category || l.cat === category).map(l => {
+    const avg = n(l.review_avg), cnt = l.review_count || 0, prior = 4, w = 3;
+    const wk = week[l.id];
+    return { l, cnt, avg, weekCount: wk ? wk.cnt : 0, weekAvg: wk ? n(wk.avg) : null,
+      weighted: avg == null ? null : (avg * cnt + prior * w) / (cnt + w) };
+  });
+  rows = period === 'week'
+    ? rows.filter(r => r.weekCount > 0).sort((a, b) => b.weekCount - a.weekCount || (b.weekAvg || 0) - (a.weekAvg || 0) || b.cnt - a.cnt)
+    : rows.filter(r => r.cnt > 0).sort((a, b) => b.weighted - a.weighted || b.cnt - a.cnt);
+  return { period, category: category || null, items: rows.slice(0, limit).map((r, i) => Object.assign(summary(r.l),
+    { rank: i + 1, weekReviews: r.weekCount, weekRating: round1(r.weekAvg) })) };
+}
+
 async function recommended(q) {
   const loc = coord(q), here = loc || (has(AREAS, q.area) ? AREAS[q.area] : null);
   const basis = loc ? 'location' : here ? 'area' : 'rating';
@@ -501,6 +523,7 @@ route('GET', '/meta', async () => {
   return { body: { counts } };
 });
 route('GET', '/top', async () => ({ body: await top() }));
+route('GET', '/rankings', async c => ({ body: await rankings(c.q) }));
 route('GET', '/recommended', async c => ({ body: await recommended(c.q) }));
 route('GET', '/promoted', async c => ({ body: await promoted(c.q) }));
 route('GET', '/areas', async () => ({ body: { items: Object.keys(AREAS) } }));

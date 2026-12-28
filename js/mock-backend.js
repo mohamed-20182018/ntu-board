@@ -119,6 +119,7 @@
 
       if (method === 'GET' && path === '/meta') return { body: { counts: this._counts() } };
       if (method === 'GET' && path === '/top') return { body: this._top() };
+      if (method === 'GET' && path === '/rankings') return { body: this._rankings(query) };
       if (method === 'GET' && path === '/recommended') return { body: this._recommended(q) };
       if (method === 'GET' && path === '/promoted') return { body: this._promoted(q) };
       if (method === 'GET' && path === '/areas') return { body: { items: Object.keys(AREAS) } };
@@ -293,6 +294,20 @@
         .sort(order)
         .slice(0, limit).map(x => Object.assign(this._summary(x.l), { distanceKm: x.d == null ? null : Math.round(x.d * 10) / 10 }));
       return { items };
+    }
+    /* Same rules as the real backend's rankings(): week = most reviews in the last 7 days, all = weighted rating. */
+    _rankings(q) {
+      const period = q.period === 'all' ? 'all' : 'week', category = str(q.category, 40), since = Date.now() - 7 * DAY;
+      let rows = this.s.listings.filter(l => l.kind === 'services' && l.status === 'live' && (!category || l.cat === category)).map(l => {
+        const st = this._stats(l), wk = st.rs.filter(r => new Date(r.createdAt).getTime() > since);
+        return { l, cnt: st.count, avg: st.avg, weekCount: wk.length, weekAvg: wk.length ? wk.reduce((a, r) => a + r.rating, 0) / wk.length : null,
+          weighted: st.avg == null ? null : (st.avg * st.count + 4 * 3) / (st.count + 3) };
+      });
+      rows = period === 'week'
+        ? rows.filter(r => r.weekCount > 0).sort((a, b) => b.weekCount - a.weekCount || (b.weekAvg || 0) - (a.weekAvg || 0) || b.cnt - a.cnt)
+        : rows.filter(r => r.cnt > 0).sort((a, b) => b.weighted - a.weighted || b.cnt - a.cnt);
+      const r1 = x => (x == null ? null : Math.round(x * 10) / 10);
+      return { period, category: category || null, items: rows.slice(0, 20).map((r, i) => Object.assign(this._summary(r.l), { rank: i + 1, weekReviews: r.weekCount, weekRating: r1(r.weekAvg) })) };
     }
     _top() {
       const items = this.s.listings.filter(l => l.kind === 'services' && l.status === 'live').map(l => ({ l, st: this._stats(l) }))

@@ -567,3 +567,18 @@ test('only admins can see the approval queue, and approving makes a listing publ
     assert.equal((await stranger.get('/listings/' + lid)).status, 404);
   } finally { delete process.env.LISTING_APPROVAL; delete process.env.ADMIN_EMAILS; }
 });
+
+test('rankings: this week counts only recent reviews, all time uses a weighted rating, both filter by category', async () => {
+  const c = client();
+  const all = await c.get('/rankings?period=all');
+  assert.equal(all.status, 200); assert.equal(all.body.period, 'all');
+  assert.ok(all.body.items.length > 0);
+  all.body.items.forEach((x, i) => { assert.equal(x.rank, i + 1); assert.equal(x.kind, 'services'); assert.ok(x.reviewCount > 0); });
+  const week = await c.get('/rankings?period=week');
+  assert.equal(week.status, 200);
+  assert.ok(week.body.items.length > 0, 'example reviews from 2 days ago count this week');
+  week.body.items.forEach((x, i) => { assert.ok(x.weekReviews > 0); if (i) assert.ok(week.body.items[i - 1].weekReviews >= x.weekReviews); });
+  const hair = await c.get('/rankings?period=all&category=Hair');
+  assert.ok(hair.body.items.length > 0 && hair.body.items.every(x => x.cat === 'Hair'));
+  assert.equal((await c.get('/rankings?period=nonsense')).body.period, 'week');
+});
