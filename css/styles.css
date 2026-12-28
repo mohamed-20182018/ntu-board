@@ -1267,3 +1267,43 @@ a.tile{text-decoration:none}
 :root[data-theme="dark"] .marquee{border:0;border-image:none;background:radial-gradient(rgba(255,235,205,.05) .8px,transparent 1.3px) 0 0/6px 6px,#4A3424;box-shadow:inset 0 2px 5px rgba(0,0,0,.45),inset 0 -2px 5px rgba(0,0,0,.35)}
 :root[data-theme="dark"] .mq-label{color:#F4EBDD;border-color:rgba(255,235,205,.16)}
 @media (max-width:640px){.mq-label{width:96px;font-size:11.5px;padding:0 10px}.note{width:132px}}
+
+/* ===== Home hero (option 5): the headline is printed on the board itself, featured notes beside it ===== */
+.hero{padding-block:44px 40px}
+.hero-board{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(28px,4vw,56px);align-items:center;padding-block:0}
+.hero-copy{padding:8px 0}
+.hero-copy .kicker{color:var(--muted)}
+.hero h1{font-size:clamp(40px,5.2vw,72px);line-height:1.02;max-width:13ch;margin-top:12px}
+.hero-copy .lede{margin-top:20px;font-size:clamp(17px,1.6vw,20px);max-width:44ch;color:var(--ink);opacity:.82}
+.hero-copy .hero-ctas{margin-top:28px}
+/* light board: a faint highlight under the letters, like print on cork */
+.hero-copy h1{text-shadow:0 1px 0 rgba(255,246,228,.5)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hero-copy h1{text-shadow:none}}
+:root[data-theme="dark"] .hero-copy h1{text-shadow:none}
+/* featured notes: two columns, staggered */
+.hero-notes{align-content:center}
+.hero-board .stickers{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;padding:0 0 18px}
+.sticker.a{transform:rotate(-2.5deg)}
+.sticker.b{transform:rotate(2deg) translateY(18px)}
+.sticker.c{transform:rotate(1.2deg) translateX(-6px)}
+.sticker.d{transform:rotate(-1.6deg) translateY(16px)}
+.sticker.e{transform:rotate(-1deg) translateX(4px)}
+.sticker.f{transform:rotate(2.6deg) translateY(14px)}
+@media (max-width:900px){
+  .hero{padding-block:28px 28px}
+  .hero-board{grid-template-columns:1fr;gap:28px}
+  .hero h1{max-width:none}
+  .hero-board .stickers{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .hero-board .stickers{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+  .hero-copy .hero-ctas .btn{flex:1 1 auto}
+}
+
+/* ===== Home: one width and one rhythm for every section ===== */
+#mq-slot,.home-cats,.banner{scroll-margin-top:96px}
+.hero + .marquee{margin-top:8px}
+.home-cats{margin-top:56px}
+.home-cats .sec-head h2,.banner h2{font-size:clamp(26px,3.2vw,34px);letter-spacing:-.025em}
+.home-cats + section .banner,.home-cats + section{margin-top:0}
+.home-cats ~ section .banner{margin-top:56px}
