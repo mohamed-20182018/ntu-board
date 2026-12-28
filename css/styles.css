@@ -1044,3 +1044,20 @@ input[type=text],input[type=password],input[type=email],select,textarea,.mform i
 :root[data-theme="dark"] #grid{padding-inline:0}
 :root[data-theme="dark"] .hero-board{padding-inline:0}
 :root[data-theme="dark"] .marquee{background:rgba(255,255,255,.025);border-block:1px solid rgba(255,255,255,.08);box-shadow:none}
+
+/* Dark mode: an aluminium frame round the edge of the screen, so the whole page reads as one notice board.
+   It stays put while the page scrolls underneath, and sits below pop-ups (z-index 50+). */
+:root{--frame-w:14px}
+@media (max-width:640px){:root{--frame-w:8px}}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) body::before{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;
+    border:var(--frame-w) solid transparent;border-image:linear-gradient(150deg,#8A9097 0%,#50565C 30%,#7D838A 52%,#3F444A 78%,#6C7279 100%) 1;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 6px 14px rgba(0,0,0,.55),inset 0 -2px 10px rgba(0,0,0,.4)}
+  :root:not([data-theme="light"]) body{padding-inline:var(--frame-w)}
+  :root:not([data-theme="light"]) .bar{top:var(--frame-w)}
+}
+:root[data-theme="dark"] body::before{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;
+  border:var(--frame-w) solid transparent;border-image:linear-gradient(150deg,#8A9097 0%,#50565C 30%,#7D838A 52%,#3F444A 78%,#6C7279 100%) 1;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.6),inset 0 6px 14px rgba(0,0,0,.55),inset 0 -2px 10px rgba(0,0,0,.4)}
+:root[data-theme="dark"] body{padding-inline:var(--frame-w)}
+:root[data-theme="dark"] .bar{top:var(--frame-w)}
