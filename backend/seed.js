@@ -13,17 +13,21 @@ const SEED = require('../js/seed.js');
 
 const DAY = 86400000;
 
-/* Placeholder pictures (img/examples/) for example listings that have none yet. Also fixes up a database seeded before they existed. */
+/* Placeholder pictures (img/examples/) for example listings: photos, profile picture and cover.
+   Each is only filled in if it's missing, so this also fixes up a database seeded before they existed. */
 async function addExamplePhotos() {
+  const up = (id, purpose, url) => db.q('insert into uploads (id, owner_id, purpose, url) values ($1, null, $2, $3) on conflict do nothing', [id, purpose, url]);
   for (const x of SEED.services || []) {
-    const ids = (x.photos || []).map((_, i) => 'up_ex_' + x.id + '_' + i);
-    if (!ids.length) continue;
-    const l = await db.one("select photo_ids from listings where id = $1 and example = true and photo_ids = '[]'::jsonb", [x.id]);
+    const l = await db.one('select photo_ids, avatar_id, banner_id from listings where id = $1 and example = true', [x.id]);
     if (!l) continue;
-    for (let i = 0; i < ids.length; i++) {
-      await db.q("insert into uploads (id, owner_id, purpose, url) values ($1, null, 'photo', $2) on conflict do nothing", [ids[i], x.photos[i]]);
+    const photos = x.photos || [];
+    if (photos.length && !(l.photo_ids || []).length) {
+      const ids = photos.map((_, i) => 'up_ex_' + x.id + '_' + i);
+      for (let i = 0; i < ids.length; i++) await up(ids[i], 'photo', photos[i]);
+      await db.q('update listings set photo_ids = $2::jsonb where id = $1', [x.id, JSON.stringify(ids)]);
     }
-    await db.q('update listings set photo_ids = $2::jsonb where id = $1', [x.id, JSON.stringify(ids)]);
+    if (x.avatar && !l.avatar_id) { const id = 'up_ex_' + x.id + '_av'; await up(id, 'avatar', x.avatar); await db.q('update listings set avatar_id = $2 where id = $1', [x.id, id]); }
+    if (x.banner && !l.banner_id) { const id = 'up_ex_' + x.id + '_bn'; await up(id, 'banner', x.banner); await db.q('update listings set banner_id = $2 where id = $1', [x.id, id]); }
   }
 }
 

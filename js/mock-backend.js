@@ -58,7 +58,9 @@
           l.kind = kind; l.status = 'live'; l.example = true; l.ownerId = x.name === 'Fade Theory' ? 'u_owner' : 'u_seed'; l.createdAt = new Date(now - (1000 - order++) * 1000).toISOString();
           /* placeholder pictures for the examples (img/examples/), stored like uploads so they show everywhere a real photo would */
           (l.photos || []).forEach((url, i) => { const id = 'up_ex_' + l.id + '_' + i; s.uploads[id] = { url, ownerId: l.ownerId, purpose: 'photo' }; l.photoIds.push(id); });
-          delete l.photos;
+          if (l.avatar) { const id = 'up_ex_' + l.id + '_av'; s.uploads[id] = { url: l.avatar, ownerId: l.ownerId, purpose: 'avatar' }; l.avatarId = id; }
+          if (l.banner) { const id = 'up_ex_' + l.id + '_bn'; s.uploads[id] = { url: l.banner, ownerId: l.ownerId, purpose: 'banner' }; l.bannerId = id; }
+          delete l.photos; delete l.avatar; delete l.banner;
           const revs = l.reviews || []; delete l.reviews;
           revs.forEach((r, i) => s.reviews.push({ id: rid('r'), listingId: l.id, userId: null, rating: r.rating, text: r.text, author: r.author, createdAt: new Date(now - r.ageDays * DAY - i * 3600000).toISOString(), verified: true, example: true }));
           s.listings.push(l);
