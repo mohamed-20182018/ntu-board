@@ -19,7 +19,7 @@ function askLocation(ok,fail,btn){
 /* ---------- one slide ---------- */
 function slideHTML(it,i,n){
   const c=CAT[it.cat]||CAT.Other,img=it.banner||(it.photos||[])[0],r=it.reviewCount||0;
-  return `<div class="pc-slide" role="group" aria-roledescription="slide" aria-label="${i+1} of ${n}: ${esc(it.name)}" ${i===P.slide?'':'aria-hidden="true" inert'}>
+  return `<div class="pc-slide" data-cat="${esc(it.cat||'Other')}" role="group" aria-roledescription="slide" aria-label="${i+1} of ${n}: ${esc(it.name)}" ${i===P.slide?'':'aria-hidden="true" inert'}>
     <div class="pv" style="background:${c.c}">${img?`<img src="${esc(img)}" alt="" decoding="async" loading="lazy">`:`<span class="pv-ic">${svg(ICONS[c.i],72,1.4)}</span>`}${avatar(it,88)}</div>
     <div class="pinfo">
       <span class="svc">${esc(it.sub||it.cat)}</span>

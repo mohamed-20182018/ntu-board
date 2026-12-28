@@ -97,7 +97,7 @@ function drawDetail(){
   const it=dcur,s=dRev.summary,n=s.count,avg=s.avg||0;
   $('dbody').removeAttribute('aria-busy');
   $('dtitle').textContent=it.name;
-  if(BIZ_PAGE)document.title=it.name+' | the Board';
+  if(BIZ_PAGE){document.title=it.name+' | the Board';dov.dataset.cat=it.cat||'Other'}
   const hls=hlList(it);
   const cc=CAT[it.cat]||CAT.Other,own=USER&&it.ownerId===USER.id,items=menuItems(it);
   $('dbody').innerHTML=`<div class="dcover" style="background:${cc.c}">${it.banner?`<img src="${esc(it.banner)}" alt="" decoding="async">`:`<span class="pat">${svg(ICONS[cc.i],64,1.4)}</span>`}</div>

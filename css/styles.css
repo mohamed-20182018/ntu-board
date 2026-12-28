@@ -1395,7 +1395,7 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 
 /* Sponsored card: the photo is a print taped inside the left panel */
 .pv:has(>img){background:var(--surface)!important}
-.pc .pv:has(>img) img,.card.pwide .pv:has(>img) img,.pv:has(>img) img{inset:16px;width:calc(100% - 32px);height:calc(100% - 32px);border:6px solid var(--print);box-shadow:0 1px 2px rgba(0,0,0,.28),0 6px 12px -6px rgba(0,0,0,.35);transform:rotate(-1.2deg)}
+.pc .pv:has(>img)>img,.card.pwide .pv:has(>img)>img,.pv:has(>img)>img{inset:16px;width:calc(100% - 32px);height:calc(100% - 32px);border:6px solid var(--print);box-shadow:0 1px 2px rgba(0,0,0,.28),0 6px 12px -6px rgba(0,0,0,.35);transform:rotate(-1.2deg)}
 .pv:has(>img)::before{width:54px;height:18px;top:8px;left:2px;transform:rotate(-35deg)}
 .pv:has(>img)::after{width:54px;height:18px;top:8px;right:2px;transform:rotate(35deg)}
 .pv:has(>img) .av{z-index:4}
@@ -1477,3 +1477,44 @@ a.slip:hover{transform:rotate(0deg) translateY(-2px)}
 /* the last round, bright controls: the phone menu button and "Use my location" */
 .menu-t{background:var(--btn-kraft);color:var(--btn-kraft-ink);border:1.5px solid var(--btn-kraft-line);border-radius:10px;box-shadow:none}
 .filters .typebtn,.fsel select{border-radius:10px}
+
+/* ===== Paper tinted by category: Discover cards, the sponsored card and business pages =====
+   A soft wash of the category's sticky-note colour, so a page of results reads like a board of mixed notes. */
+#grid .card[data-cat],.pc-slide[data-cat],.biz[data-cat]{--k:var(--note-l);--tint:color-mix(in srgb,var(--k) 45%,#FFFDF7)}
+:is(#grid .card,.pc-slide,.biz)[data-cat="Hair"]{--k:var(--note-p)}
+:is(#grid .card,.pc-slide,.biz)[data-cat="Nails"]{--k:var(--note-y)}
+:is(#grid .card,.pc-slide,.biz)[data-cat="Food"]{--k:var(--note-g)}
+:is(#grid .card,.pc-slide,.biz)[data-cat="Photography"]{--k:var(--note-o)}
+:is(#grid .card,.pc-slide,.biz)[data-cat]{background:var(--tint)!important;color:var(--paper-ink)}
+#grid .card[data-cat] .card-head.has-photo,.pc-slide[data-cat] .pv:has(>img){background:transparent!important}
+:is(#grid .card,.pc-slide,.biz)[data-cat] :is(h3,.cardlink,.near,.dname,.contact code,.dsec h3){color:var(--paper-ink)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] :is(p,.rate span,.pdesc,.stat-line,.hint,.cat){color:var(--paper-muted)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .stars{color:#B9800F}
+:is(#grid .card,.pc-slide,.biz)[data-cat] :is(.svc,.meta span){background:rgba(255,255,255,.6);color:var(--paper-ink)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .contact{border-color:rgba(43,38,33,.14)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .copy{color:var(--paper-ink);border-color:rgba(43,38,33,.3);background:rgba(255,255,255,.5)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .btn.pink{background:#4A3424;color:#FBF3E6;border-color:#4A3424}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .btn.ghost{background:rgba(255,255,255,.55);color:var(--paper-ink);border-color:rgba(43,38,33,.35)}
+.biz[data-cat] :is(.acc,.menubtn,.rv,.rvlock,.rvform){background:rgba(255,255,255,.5);color:var(--paper-ink);border-color:rgba(43,38,33,.14)}
+.biz[data-cat] .menubtn{background:var(--k)}
+#grid .card[data-cat]:nth-child(3n+1){transform:rotate(-.5deg)}
+#grid .card[data-cat]:nth-child(3n+2){transform:rotate(.4deg)}
+#grid .card[data-cat]:nth-child(3n){transform:rotate(-.3deg)}
+#grid .card[data-cat]:has(.cardlink):hover{transform:translateY(-3px)}
+/* the slider's own controls stay on plain paper under the tinted slide */
+.pc-nav{background:var(--surface)}
+@media (prefers-reduced-motion:reduce){#grid .card[data-cat]:nth-child(n){transform:none}}
+/* Tinted paper is always light, in both themes, so everything on it uses dark ink and the dark brown button */
+:is(#grid .card,.pc-slide,.biz)[data-cat]{
+  --ink:#2B2621; --muted:#5E554B; --line:#2B2621; --rule:rgba(43,38,33,.14); --chip:rgba(255,255,255,.6); --surface:rgba(255,255,255,.55);
+  --btn-main:#4A3424; --btn-main-ink:#FBF3E6; --btn-main-hi:#5C4230;
+  --btn-kraft:rgba(255,255,255,.6); --btn-kraft-ink:#2B2621; --btn-kraft-line:rgba(43,38,33,.35); --btn-kraft-hi:rgba(255,255,255,.8)}
+:is(#grid .card,.pc-slide,.biz)[data-cat] .stars{color:#B9800F!important}
+.biz[data-cat] .dprof.tw .dname{color:#2B2621!important}
+.biz[data-cat] .dprof.tw .av{border-color:#FFFDF7}
+
+/* ===== "You are here": a hand-drawn pen underline (two quick pink strokes) =====
+   Used for the current page in the top menu and the info-page footer links. */
+:root{--drawn-line:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14' preserveAspectRatio='none'%3E%3Cpath d='M2 9 C 25 4, 55 12, 98 6' fill='none' stroke='%23FF4F8B' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M6 11.5 C 35 8, 62 13, 95 9.5' fill='none' stroke='%23FF4F8B' stroke-width='1.8' stroke-linecap='round' opacity='.85'/%3E%3C/svg%3E")}
+.nav a.l[aria-current="page"],.flinks a[aria-current="page"]{text-decoration:none;background:var(--drawn-line) left bottom/100% 12px no-repeat;padding-bottom:10px}
+@media (max-width:900px){.nav.open a.l[aria-current="page"]{background-size:min(100%,140px) 12px;background-position:10px calc(100% - 4px)}}
