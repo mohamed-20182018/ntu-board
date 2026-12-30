@@ -1,16 +1,30 @@
 # the Board: front end
 
-Plain HTML, CSS and JavaScript. No build step, no front-end dependencies.
+Plain HTML, CSS and JavaScript. No build step, no dependencies. Open `index.html`, or run the dev server below.
 
 ## Run it
 
-`npm run dev` (see the README) runs the pages with the real backend. `npm run dev:mock` runs them against the old fake backend in `server/dev-server.js`. To use the in-browser demo with no server at all, set `mode: 'mock'` in `js/config.js` and open `index.html`; add `?resetmock` to the address to wipe its data.
+```
+node --watch server/dev-server.js   # http://localhost:8787. Pages reload themselves when files change; --watch restarts the server when its code changes
+```
+Or just open `index.html` in a browser: it starts in **mock mode** with example data kept in that browser. Add `?resetmock` to the address to wipe it.
 
-## How it talks to the backend
+Demo logins: sign up with any email for a **student** account. For the **business** side, press Log in and use the demo business account link (owner@demo.test / demo1234, owns Fade Theory), or sign up and choose "A student running a business". Students and businesses get different dashboards and inboxes.
 
-Every network call goes through one object, `API` in `js/api.js`. With the real backend (`mode: 'http'`, `useCookies: true`) the session is an HttpOnly cookie: the page never sees it, and only keeps a `board.authed` hint in localStorage so it knows to call `/auth/me` on load. Sign-up returns `{ pending: true }` and the login dialog shows "Check your email"; the email links open `verify.html` and `reset.html` (`js/ui-account.js`).
+## Connect the real backend
 
-|---|
+1. Build the endpoints in [`API.md`](API.md).
+2. Edit `js/config.js`: set `mode: 'http'` and `apiBase` to your API address.
+3. Delete the `seed.js` and `mock-backend.js` script tags from `index.html` (optional, they are only used by mock mode).
+
+Nothing else changes. Every network call goes through one object, `API` in `js/api.js`.
+
+`server/dev-server.js` is a working reference of the whole contract (same code as the mock). Run it and watch the network tab to see exactly what the front end sends and expects.
+
+## Files
+
+| File | What it does |
+|---|---|
 | `index.html` | Home: hero, top strip, browse (categories, types, filters) |
 | `how-it-works.html` | How it works, safety, questions |
 | `messages.html` | Messages page (inbox and chat) |
@@ -20,8 +34,7 @@ Every network call goes through one object, `API` in `js/api.js`. With the real 
 | `js/api.js` | API client: requests, tokens, errors, uploads. Same methods in both modes |
 | `js/mock-backend.js`, `js/seed.js` | In-browser fake server and example data. Also used by the dev server |
 | `js/ui-core.js` | Icons, categories, small helpers |
-| `js/ui-auth.js` | Sign up, log in, forgot password, "check your email", session |
-| `js/ui-account.js` | The confirm-email and reset-password pages |
+| `js/ui-auth.js` | Sign up, log in, session |
 | `js/ui-browse.js` | Search, filters, tabs, cards, top strip |
 | `js/ui-register.js` | Register a business, society or notice (uploads + create) |
 | `js/ui-detail.js` | Business profile, reviews, photos, full-screen highlights |

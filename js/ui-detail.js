@@ -1,11 +1,10 @@
-/* Business profile page (price list and basket, highlights, reviews), photo viewer and full-screen highlights.
+/* Business profile dialog (menu, highlights, reviews), photo viewer and full-screen highlights.
    Loads API.listing(id) and API.reviews(id). Review rules come from the server (reviews.viewer). */
-/* Each business has its own page, business.html?id=… (add #reviews to open the reviews). Everywhere else,
-   openDetail() just goes to that page. On the page itself, #biz holds the profile. */
-const BIZ_PAGE=document.body.dataset.page==='business';
-const dov=BIZ_PAGE?$('biz'):null;
-const bizUrl=(id,reviews)=>'business.html?id='+encodeURIComponent(id)+(reviews?'#reviews':'');
-let dJumped=false,dAdm=null,dcur=null,dRev=null,dopen=null,revOpen=false,dseq=0;
+const dov=document.createElement('div');
+dov.className='overlay';dov.hidden=true;
+dov.innerHTML=`<div class="sheet dsheet" role="dialog" aria-modal="true" aria-labelledby="dtitle"><div class="sheet-head"><h2 id="dtitle" tabindex="-1"></h2><button class="x" id="dclose" type="button" aria-label="Close">${X_ICON}</button></div><div id="dbody"></div></div>`;
+document.body.appendChild(dov);
+let dcur=null,dRev=null,dopen=null,revOpen=false,dseq=0;
 
 function menuHTML(it){
   return (it.menu||[]).map(g=>`${g.group?`<h4>${esc(g.group)}</h4>`:''}${g.items.map(i=>`<div class="mrow"><span>${esc(i.name)}</span><i aria-hidden="true"></i><b>${esc(i.price)}</b></div>`).join('')}`).join('');
@@ -25,51 +24,50 @@ function reviewBox(it){
 }
 
 
-/* ---------- basket: add items from the price list, see a total, send it to the business as a message ----------
-   One basket per business, kept in this browser. No payment is taken here. */
+/* ---------- menu pop-up: pick items, see a total, send them to the business as a message ---------- */
 const menuItems=it=>[].concat(...(it.menu||[]).map(g=>g.items.map(i=>({g:g.group,name:i.name,price:i.price}))));
 const priceNum=p=>{const m=String(p).match(/\d+(\.\d+)?/);return m?parseFloat(m[0]):0};
 const isRange=p=>(String(p).match(/\d+(\.\d+)?/g)||[]).length>1;
-const money=n=>'£'+(Number.isInteger(n)?n:n.toFixed(2));
-const MAXQTY=20;
-const cartKey=id=>'board.cart.'+id,itemKey=i=>[i.g||'',i.name,i.price].join('|');
-let cart={};
-function cartLoad(id){cart={};try{const v=JSON.parse(localStorage.getItem(cartKey(id)));if(v&&typeof v==='object')cart=v}catch(_){}}
-function cartSave(id){try{Object.keys(cart).length?localStorage.setItem(cartKey(id),JSON.stringify(cart)):localStorage.removeItem(cartKey(id))}catch(_){}}
-/* only what is still on the price list at the same price */
-const cartLines=it=>menuItems(it).map(i=>({i,q:Math.min(MAXQTY,Math.floor(+cart[itemKey(i)])||0)})).filter(x=>x.q>0);
-function cartTotal(lines){const t=Math.round(lines.reduce((a,x)=>a+priceNum(x.i.price)*x.q,0)*100)/100;return (lines.some(x=>isRange(x.i.price))?'from ':'')+money(t)}
-function shopHTML(it){
-  let k=0;
-  return (it.menu||[]).map(g=>`${g.group?`<h4>${esc(g.group)}</h4>`:''}${g.items.map(i=>{
-    const n=k++,q=(cartLines(it).find(x=>itemKey(x.i)===itemKey({g:g.group,name:i.name,price:i.price}))||{q:0}).q;
-    return `<div class="shop-row${q?' on':''}"><span class="shop-n">${esc(i.name)}</span><b>${esc(i.price)}</b>${q
-      ?`<span class="qty" role="group" aria-label="${esc(i.name)} quantity"><button type="button" data-cart="-1" data-k="${n}" aria-label="One less ${esc(i.name)}">&minus;</button><span aria-live="polite">${q}</span><button type="button" data-cart="1" data-k="${n}" aria-label="One more ${esc(i.name)}" ${q>=MAXQTY?'disabled':''}>+</button></span>`
-      :`<button class="btn sm shop-add" type="button" data-cart="1" data-k="${n}" aria-label="Add ${esc(i.name)} to basket">Add</button>`}</div>`}).join('')}`).join('');
+const mnu=document.createElement('div');
+mnu.className='overlay';mnu.hidden=true;mnu.style.zIndex=80;
+mnu.innerHTML='<div class="sheet msel" role="dialog" aria-modal="true" aria-labelledby="mn-title"><div class="sheet-head"><h2 id="mn-title" tabindex="-1">Menu</h2><button class="x" id="mn-x" type="button" aria-label="Close menu">'+X_ICON+'</button></div><p class="hint" style="margin:8px 0 0">Tap what you want. We will put it in a message to the business.</p><div id="mn-body"></div><div class="mn-foot"><div><small>Your selection</small><b id="mn-total">Nothing yet</b></div><button class="btn pink" type="button" id="mn-send" disabled>Message with my selection</button></div></div>';
+document.body.appendChild(mnu);
+let mnPick=new Set(),mnOpener=null;
+function drawMenuPick(){
+  const all=menuItems(dcur);let idx=0;
+  $('mn-title').textContent=dcur.name+' menu';
+  $('mn-body').innerHTML=(dcur.menu||[]).map(g=>`${g.group?`<h4>${esc(g.group)}</h4>`:''}${g.items.map(i=>{const k=idx++,on=mnPick.has(k);return `<button class="mpick" type="button" data-k="${k}" aria-pressed="${on}"><span class="mbox" aria-hidden="true">${on?'&#10003;':''}</span><span class="mn">${esc(i.name)}</span><b>${esc(i.price)}</b></button>`}).join('')}`).join('');
+  const sel=[...mnPick].map(k=>all[k]).filter(Boolean);
+  const sum=sel.reduce((a,i)=>a+priceNum(i.price),0),rng=sel.some(i=>isRange(i.price));
+  $('mn-total').textContent=sel.length?`${sel.length} item${sel.length>1?'s':''} · ${rng?'from ':''}£${Number.isInteger(sum)?sum:sum.toFixed(2)}`:'Nothing yet';
+  $('mn-send').disabled=!sel.length;
 }
-function drawCart(){
-  const sh=$('shop'),bar=$('cartbar');if(!sh||!bar)return;
-  sh.innerHTML=shopHTML(dcur);
-  const lines=cartLines(dcur),n=lines.reduce((a,x)=>a+x.q,0);
-  bar.hidden=!n;
-  if(n){$('cart-n').textContent=`Basket: ${n} item${n>1?'s':''}`;$('cart-t').textContent=cartTotal(lines)}
-}
-function cartClick(b){
-  const i=menuItems(dcur)[+b.dataset.k];if(!i)return;
-  const key=itemKey(i),q=Math.max(0,Math.min(MAXQTY,(+cart[key]||0)+ +b.dataset.cart));
-  if(q)cart[key]=q;else delete cart[key];
-  cartSave(dcur.id);drawCart();
-  const f=$('shop').querySelector(`[data-k="${b.dataset.k}"][data-cart="${b.dataset.cart}"]:not(:disabled)`)||$('shop').querySelector(`[data-k="${b.dataset.k}"]`);if(f)f.focus();
-}
-function cartSend(btn){
-  const lines=cartLines(dcur),id=dcur.id;if(!lines.length)return;
-  const text=`Hi! I'd like to book: ${lines.map(x=>`${x.q>1?x.q+' x ':''}${x.i.name} (${x.i.price}${x.q>1?' each':''})`).join(', ')}. Total ${cartTotal(lines)}. When are you free?`;
-  if(text.length>500){say('That’s too much for one message. Take a few items out and send them after.');return}
-  startDM(id,btn,text,()=>{cart={};cartSave(id)});
-}
+function openMenu(btn){mnPick=new Set();mnOpener=btn;mnu.hidden=false;drawMenuPick();$('mn-title').focus()}
+function closeMenu(){mnu.hidden=true;if(mnOpener&&mnOpener.isConnected)mnOpener.focus()}
+mnu.addEventListener('click',e=>{
+  if(e.target===mnu||e.target.closest('#mn-x')){closeMenu();return}
+  const p=e.target.closest('.mpick');
+  if(p){const k=+p.dataset.k;mnPick.has(k)?mnPick.delete(k):mnPick.add(k);drawMenuPick();const n=$('mn-body').querySelector(`[data-k="${k}"]`);if(n)n.focus();return}
+  if(e.target.closest('#mn-send')){
+    const all=menuItems(dcur),sel=[...mnPick].map(k=>all[k]).filter(Boolean);
+    const sum=sel.reduce((a,i)=>a+priceNum(i.price),0),rng=sel.some(i=>isRange(i.price));
+    const text=`Hi! I'd like to book: ${sel.map(i=>`${i.name} (${i.price})`).join(', ')}. Total ${rng?'from ':''}£${Number.isInteger(sum)?sum:sum.toFixed(2)}. Are you free this week?`;
+    const id=dcur.id;closeMenu();startDM(id,$('open-menu'),text);
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(mnu.hidden)return;
+  if(e.key==='Escape'){e.stopImmediatePropagation();closeMenu();return}
+  if(e.key!=='Tab')return;
+  const f=[...mnu.querySelectorAll('button')].filter(el=>!el.disabled&&el.offsetParent!==null);
+  if(!f.length)return;
+  const a=f[0],z=f[f.length-1];
+  if(e.shiftKey&&(document.activeElement===a||document.activeElement.id==='mn-title')){e.preventDefault();z.focus()}
+  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+},true);
 
 /* Highlights (full screen pop-ups) are built from listing.sections, plus listing.policy */
-const HLM={'Deposit':{i:'pound',c:'#FFD84D'},'Cancellations':{i:'bell',c:'#FF6A9C'},'Aftercare':{i:'star',c:'#B9A8FF'},'Late fees':{i:'pound',c:'#FFD84D'},'Late policy':{i:'bell',c:'#FF6A9C'},'Hair policies':{i:'scissors',c:'#B9A8FF'}};
+const HLM={'Late fees':{i:'pound',c:'#FFD84D'},'Late policy':{i:'bell',c:'#FF6A9C'},'Hair policies':{i:'scissors',c:'#B9A8FF'}};
 function hlList(it){
   const out=[];
   (it.sections||[]).forEach(x=>{
@@ -91,135 +89,23 @@ function drawDetailLoading(){
 function drawDetailError(msg,id){
   $('dtitle').textContent='Could not open this listing';
   $('dbody').removeAttribute('aria-busy');
-  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p>${id?'<button class="btn dark sm" type="button" id="d-retry">Try again</button>':'<a class="btn dark sm" href="discover.html">Back to Discover</a>'}</div>`;
-  if(id)$('d-retry').addEventListener('click',()=>loadDetail(id));
-}
-/* ---------- admin review: what an admin sees for a listing that is waiting (or opened from the Admin page) ---------- */
-const FROM_ADMIN=BIZ_PAGE&&new URLSearchParams(location.search).get('from')==='admin';
-const adminView=it=>!!(BIZ_PAGE&&USER&&USER.admin&&(FROM_ADMIN||it.status!=='live'));
-function setBack(toAdmin){const b=document.querySelector('.backlink');if(b){b.href=toAdmin?'admin.html':'discover.html';b.textContent=toAdmin?'Back to Admin':'Back to Discover'}}
-function drawReview(){
-  const it=Object.assign({},dcur,dAdm||{}),o=it.owner,wait=it.status==='pending',down=it.status==='removed',shut=it.status==='closed',ed=it.edit,ns=it.notices||[],hls=hlList(it);
-  const pic=(t,src)=>src?`<figure><img src="${esc(src)}" alt="${t}"><figcaption>${t}</figcaption></figure>`:`<figure class="none"><span>None added</span><figcaption>${t}</figcaption></figure>`;
-  const row=(k,v)=>`<div><dt>${k}</dt><dd>${v||'<span class="hint">Not given</span>'}</dd></div>`;
-  document.title='Review: '+it.name+' | the Board';
-  dov.classList.add('review');delete dov.dataset.cat;
-  $('dbody').innerHTML=`<header class="rw-head"><span class="rw-tag${wait||ed?'':down||shut?' down':' live'}">${ed?'Changes waiting for approval':wait?'Waiting for approval':down?'Taken down':shut?'Hidden by its owner':'Live on the Board'}</span><h2>${esc(it.name)}</h2><p class="hint">Admin review. Customers never see this page.</p></header>
-    ${ed?editDiff(ed)+'<h3 class="rw-now">The page as customers see it now</h3>':''}
-    <div class="rw-grid">
-      <section><h3>How it looks on Discover</h3><div class="rw-card" inert>${cardHTML(Object.assign({},it,{preview:true,noTag:true}))}</div></section>
-      <section><h3>Details</h3><dl class="rw-dl">
-        ${row('Account',o?`${esc(o.name)}<br>${esc(o.email)}`:'')}${row('Sent',it.createdAt?esc(relTime(it.createdAt)):'')}
-        ${row('Category',esc(it.cat)+(it.sub?' · '+esc(it.sub):''))}${it.kind==='services'?row('Based in',esc(it.area)):''}
-        ${row('Description',esc(it.desc))}${row('Where and when',esc((it.meta||[]).join(', ')))}${row('Contact',`<code>${esc(it.contact)}</code>`)}</dl></section>
-    </div>
-    <section class="dsec"><h3>Pictures</h3><div class="rw-pics">${it.kind==='services'?pic('Cover',it.banner)+pic('Profile',it.avatar):''}${(it.photos||[]).map((p,i)=>pic('Photo '+(i+1),p)).join('')||(it.kind==='services'?'':pic('Photos',null))}</div></section>
-    ${it.kind==='services'?`<section class="dsec"><h3>Price list</h3>${menuHTML(it)||'<p class="hint">No prices added.</p>'}</section>
-    <section class="dsec"><h3>Highlights and policies</h3>${hls.length?hls.map(h=>`<div class="rw-hl">${h.slides.join('')}</div>`).join(''):'<p class="hint">None added.</p>'}</section>`:''}
-    ${ns.length?`<section class="dsec"><h3>What the owner has been told</h3>${ns.map(n=>`<div class="ntc ${n.kind}"><b>${NOTICE[n.kind]}</b>${n.text?`<p>${esc(n.text)}</p>`:''}<small>${esc(relTime(n.createdAt))}${n.seen?' · Read':' · Not read yet'}</small></div>`).join('')}</section>`:''}
-    <div class="cartbar rw-bar" role="region" aria-label="Decision"><div><b>${ed?'Happy with these changes?':wait?'Happy with this listing?':shut?'The owner has hidden this page.':down?'Students can’t see this page.':'This page is live.'}</b></div>
-      ${o?'<button class="link" type="button" data-rw="warn">Send warning</button>':''}
-      ${ed?'<button class="link" type="button" data-rw="edit-no">Turn down</button><button class="btn" type="button" data-rw="edit-yes">Approve changes</button>':wait?'<button class="link" type="button" data-rw="removed">Turn down</button><button class="btn" type="button" data-rw="live">Approve</button>'
-        :shut?'<button class="btn" type="button" data-rw="removed">Take down</button>'
-        :down?'<button class="btn" type="button" data-rw="live">Put back</button>'
-        :`${it.kind==='services'?`<a class="link" href="${esc(bizUrl(it.id))}">Customer view</a>`:''}<button class="btn" type="button" data-rw="removed">Take down</button>`}</div>`;
-}
-/* What the owner changed, old next to new. Only the parts that are different. */
-const DIFF_NAMES={name:'Name',cat:'Category',sub:'Type of service',area:'Based in',desc:'Description',meta:'Where and when',contact:'Contact',menu:'Price list',policy:'Policy',sections:'Highlights',avatar:'Profile picture',banner:'Cover picture',photos:'Photos'};
-function editDiff(ed){
-  const imgs=a=>a.length?`<div class="df-pics">${a.map(p=>`<img src="${esc(p.url)}" alt="">`).join('')}</div>`:'';
-  const lines=a=>a.map(x=>`<div>${esc(x)}</div>`).join('');
-  const show={
-    meta:v=>esc((v.meta||[]).join(', ')),menu:v=>lines([].concat(...v.menu.map(g=>(g.group?[g.group+':']:[]).concat(g.items.map(i=>`${i.name} · ${i.price}`))))),
-    sections:v=>lines([].concat(...v.sections.map(s=>[s.title+':'].concat(s.items||[])))),
-    avatar:v=>imgs(v.avatar?[v.avatar]:[]),banner:v=>imgs(v.banner?[v.banner]:[]),photos:v=>imgs(v.photos)};
-  const cell=(k,v,t)=>`<div class="df-c"><small>${t}</small><div>${(show[k]?show[k](v):esc(v[k]||''))||'<span class="hint">Nothing</span>'}</div></div>`;
-  return `<section class="df"><h3>What the owner changed</h3>${ed.changed.map(k=>`<div class="df-r"><b>${DIFF_NAMES[k]||k}</b>${cell(k,ed.before,'Now')}${cell(k,ed.after,'New')}</div>`).join('')}</section>`;
-}
-const flash=m=>{try{sessionStorage.setItem('board.flash',m)}catch(_){}};
-/* Pop-up for admins: the reason for taking a page down, or a warning. The owner sees exactly what is typed here.
-   act: 'removed' or 'warn'. onDone runs once the server has accepted it. */
-const NOTE_IDEAS={
-  edit:['The new name or description breaks the rules.','The new pictures aren’t suitable.','This looks like a different business. Please list it separately.'],
-  warn:['Your prices or details look misleading.','Your description or pictures break the rules. Please change them.','Students say you missed appointments or didn’t reply.'],
-  removed:['This doesn’t look like a real student business.','Your description or pictures break the rules.','What you offer isn’t allowed on the Board.','Students reported this page.']
-};
-const anov=document.createElement('div');
-anov.className='overlay';anov.hidden=true;anov.style.zIndex=85;
-anov.innerHTML=`<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="an-title" novalidate><div class="sheet-head"><h2 id="an-title" tabindex="-1"></h2><button class="x" id="an-x" type="button" aria-label="Close">${X_ICON}</button></div>
-  <p id="an-sub" style="margin:12px 0"></p><div class="hl-add" id="an-ideas"></div>
-  <div class="f"><label for="an-t" id="an-l"></label><textarea id="an-t" maxlength="500" rows="4"></textarea></div>
-  <p class="err" id="an-e" role="alert" hidden></p>
-  <div class="row-btns"><button class="btn ghost" type="button" id="an-c">Cancel</button><button class="btn pink" type="submit" id="an-go"></button></div></form>`;
-document.body.appendChild(anov);
-let anNow=null;
-function adminNote(it,act,btn,onDone){
-  const warn=act==='warn',edit=act==='edit',wait=it.status==='pending',owned=!!(it.owner||it.ownerId);
-  anNow={it,act,btn,onDone};
-  $('an-title').textContent=(edit?'Turn down changes to ':warn?'Warn ':wait?'Turn down ':'Take down ')+it.name;
-  $('an-sub').textContent=edit?'Their page stays as it is now. The owner gets your reason by email and on their dashboard, and can fix it and send it again.':warn?'The page stays as it is. The owner gets this by email and on their dashboard.'
-    :(wait?'It won’t go on the Board.':'Students won’t be able to see it. You can put it back later.')+(owned?' The owner gets your reason by email and on their dashboard.':'');
-  $('an-l').textContent=warn?'What do they need to fix?':'Reason';
-  $('an-ideas').innerHTML=NOTE_IDEAS[act].map(t=>`<button type="button" class="chipbtn" data-idea>${esc(t)}</button>`).join('');
-  $('an-t').value='';$('an-e').hidden=true;$('an-go').textContent=warn?'Send warning':wait||edit?'Turn down':'Take down';
-  anov.hidden=false;$('an-title').focus();
-}
-function closeNote(){anov.hidden=true;if(anNow&&anNow.btn&&anNow.btn.isConnected)anNow.btn.focus()}
-anov.addEventListener('click',e=>{
-  if(e.target===anov||e.target.closest('#an-x,#an-c')){closeNote();return}
-  const i=e.target.closest('[data-idea]');if(i){const t=$('an-t');t.value=(t.value.trim()?t.value.trim()+' ':'')+i.textContent;$('an-e').hidden=true;t.focus()}
-});
-anov.querySelector('form').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const {it,act,onDone}=anNow,text=$('an-t').value.trim(),er=$('an-e');
-  if(!text){er.textContent=act==='warn'?'Write what they need to fix.':'Give a reason. The owner will see it.';er.hidden=false;$('an-t').focus();return}
-  const done=busy($('an-go'),'Sending…');
-  try{act==='edit'?await API.adminChanges(it.id,{approve:false,reason:text,rev:it.rev}):act==='warn'?await API.adminWarn(it.id,text):await API.adminSetListing(it.id,{status:'removed',reason:text});done();closeNote();onDone()}
-  catch(err){done();er.textContent=errMsg(err);er.hidden=false}
-});
-document.addEventListener('keydown',e=>{
-  if(anov.hidden)return;
-  if(e.key==='Escape'){e.stopImmediatePropagation();closeNote();return}
-  if(e.key!=='Tab')return;
-  const f=[...anov.querySelectorAll('button,textarea')].filter(el=>!el.disabled),a=f[0],z=f[f.length-1];
-  if(e.shiftKey&&(document.activeElement===a||document.activeElement.id==='an-title')){e.preventDefault();z.focus()}
-  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
-},true);
-async function reviewDecide(b){
-  const st=b.dataset.rw,was=dcur.status;
-  if(st==='warn'){adminNote(dcur,'warn',b,()=>{say('Warning sent');loadDetail(dcur.id)});return}
-  if(st==='edit-no'){adminNote(Object.assign({},dcur,{rev:dAdm.rev}),'edit',b,()=>{flash(`Changes to ${dcur.name} were turned down.`);location.href='admin.html'});return}
-  if(st==='removed'){adminNote(dcur,'removed',b,()=>{flash(`${dcur.name} ${was==='pending'?'was turned down':'was taken down'}.`);location.href='admin.html'});return}
-  const done=busy(b,was==='removed'?'Putting back…':'Approving…');
-  try{
-    if(st==='edit-yes')await API.adminChanges(dcur.id,{approve:true,rev:dAdm.rev});
-    else await API.adminSetListing(dcur.id,Object.assign({status:st},dAdm?{rev:dAdm.rev}:{}));
-    flash(st==='edit-yes'?`Changes to ${dcur.name} are live.`:was==='removed'?`${dcur.name} is back on the Board.`:`${dcur.name} is approved and live.`);
-    location.href='admin.html';
-  }catch(e){done();say(errMsg(e));if(e.status===409)loadDetail(dcur.id)}
+  $('dbody').innerHTML=`<div class="state err" role="alert"><p>${esc(msg)}</p><button class="btn dark sm" type="button" id="d-retry">Try again</button></div>`;
+  $('d-retry').addEventListener('click',()=>loadDetail(id));
 }
 function drawDetail(){
-  /* don't flash the customer page at an admin while we're still checking who is logged in */
-  if(!USER&&!AUTH_READY&&API.hasToken()&&(FROM_ADMIN||dcur.status==='pending'))return;
-  const adm=adminView(dcur);
-  if(BIZ_PAGE)setBack(adm);
-  if(adm){$('dbody').removeAttribute('aria-busy');$('dtitle').textContent='Review '+dcur.name;drawReview();return}
-  if(BIZ_PAGE)dov.classList.remove('review');
   const it=dcur,s=dRev.summary,n=s.count,avg=s.avg||0;
   $('dbody').removeAttribute('aria-busy');
   $('dtitle').textContent=it.name;
-  if(BIZ_PAGE){document.title=it.name+' | the Board';dov.dataset.cat=it.cat||'Other'}
   const hls=hlList(it);
   const cc=CAT[it.cat]||CAT.Other,own=USER&&it.ownerId===USER.id,items=menuItems(it);
-  $('dbody').innerHTML=`<div class="dcover" style="background:${cc.c}">${pics(it)[0]?`<img src="${esc(pics(it)[0])}" alt="" decoding="async">`:`<span class="pat">${svg(ICONS[cc.i],64,1.4)}</span>`}</div>
+  $('dbody').innerHTML=`<div class="dcover" style="background:${cc.c}">${it.banner?`<img src="${esc(it.banner)}" alt="" decoding="async">`:`<span class="pat">${svg(ICONS[cc.i],64,1.4)}</span>`}</div>
     <div class="dprof tw">${avatar(it,104)}<div class="dinfo"><p class="dname">${esc(it.name)}</p><span class="svc">${esc(it.sub||it.cat)}</span></div></div>
-    ${BIZ_PAGE&&USER&&USER.admin?`<p class="adm-link"><a href="${esc(bizUrl(it.id))}&from=admin">Admin: warn or take down</a></p>`:''}
     <div class="stat-line">${n?`<span>${stars(avg,16)} <b>${avg.toFixed(1)}</b> from ${n} review${n>1?'s':''}</span>`:'<span>No reviews yet</span>'}${it.kind==='services'?replyLine(it.avgResponseSeconds):''}${whereText(it)?`<span class="rtime">${PIN_ICON}${esc(whereText(it))}</span>`:''}</div>
-    ${own?`<p class="hint" style="margin:10px 0 0">This is your listing.${it.status==='pending'?' It’s waiting for approval, so only you can see it.':it.status==='closed'?' It’s hidden, so only you can see it. You can show it again from your dashboard.':''}</p>${CAN_EDIT?`<button class="btn dark sm" type="button" data-edit="${esc(it.id)}" style="margin-top:12px">Edit listing</button>`:''}`:`<button class="btn pink sm" type="button" data-dm="${esc(it.id)}" style="margin-top:12px">Message ${esc(it.name)}</button>`}
+    ${own?'<p class="hint" style="margin:10px 0 0">This is your listing.</p>':`<button class="btn pink sm" type="button" data-dm="${esc(it.id)}" style="margin-top:12px">Message ${esc(it.name)}</button>`}
     <p style="margin:12px 0 0">${esc(it.desc)}</p>
     <div class="meta" style="margin-top:10px">${(it.meta||[]).map(m=>`<span>${esc(m)}</span>`).join('')}</div>
     ${(it.photos||[]).length?`<div class="dphotos">${it.photos.map((p,i)=>`<button type="button" data-p="${i}" aria-label="View photo ${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>`:''}
-    ${items.length?`<div class="dsec"><h3>Menu and prices</h3><div id="shop"></div></div>`:''}
+    ${items.length?`<div class="dsec"><h3>Menu and prices</h3><button class="menubtn" type="button" id="open-menu" aria-haspopup="dialog"><span><b>Choose from the menu</b><small>${items.length} item${items.length>1?'s':''}${it.from?' · '+esc(it.from):''}</small></span><span class="go" aria-hidden="true">&rsaquo;</span></button></div>`:''}
     ${hls.length?`<div class="dsec"><h3>Highlights</h3><div class="hls" role="group" aria-label="Policies and fees. Opens full screen.">${hls.map((h,i)=>`<button class="hlb" type="button" data-hl="${i}" aria-haspopup="dialog"><span class="ring"><span class="in" style="background:${h.c}">${svg(ICONS[h.i],26,2)}</span></span><span>${esc(h.t)}</span></button>`).join('')}</div></div>`:''}
     <div class="dsec"><h3>Contact</h3><div class="contact" style="border:0;padding:0"><code>${esc(it.contact)}</code><button class="copy" type="button" data-copy="${esc(it.contact)}">Copy</button></div></div>
     <div class="dsec acc"><button class="acc-h" type="button" id="rev-t" aria-expanded="${revOpen}" aria-controls="rev-p"><span class="acc-n">Reviews</span><span class="acc-s">${n?`${stars(avg,14)} ${avg.toFixed(1)} (${n})`:'No reviews yet'}</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -227,9 +113,8 @@ function drawDetail(){
         ${n?`<div class="bars" aria-label="Rating breakdown">${[5,4,3,2,1].map(k=>{const c=s.counts[k]||0;return `<div class="rbar"><span>${k}</span><i><b style="width:${Math.round(c/n*100)}%"></b></i><em>${c}</em></div>`}).join('')}</div>`:''}
         ${n?dRev.items.map(r=>`<div class="rv">${stars(r.rating)}<p>${esc(r.text)}</p><small>${esc(r.author)} · ${esc(relTime(r.createdAt))}${r.example?' · Example':r.verified?' · Verified appointment':''}${r.mine?' · Your review':''}</small></div>`).join(''):'<p style="color:var(--muted);margin:10px 0 0">Be the first to leave a review.</p>'}
         ${reviewBox(it)}
-      </div></div>
-    ${items.length?`<div class="cartbar" id="cartbar" role="region" aria-label="Your basket" hidden><div><b id="cart-n"></b> <span id="cart-t"></span><small>${own?'This is what customers see. They send it to you.':'You pay the business directly, not here.'}</small></div><button class="link" type="button" id="cart-x">Empty</button><button class="btn" type="button" id="cart-go" ${own?'disabled':''}>Send request</button></div>`:''}`;
-  drawCart();
+      </div></div>`;
+  const om=$('open-menu');if(om)om.addEventListener('click',()=>openMenu(om));
   const dd=$('demo-done');
   if(dd)dd.addEventListener('click',()=>requireLogin(async()=>{
     const done=busy(dd);
@@ -257,31 +142,27 @@ function drawDetail(){
 async function loadDetail(id){
   const seq=++dseq;drawDetailLoading();
   try{
-    const [it,rev,adm]=await Promise.all([API.listing(id),API.reviews(id),USER&&USER.admin?API.adminListing(id).catch(()=>null):null]);
+    const [it,rev]=await Promise.all([API.listing(id),API.reviews(id)]);
     if(seq!==dseq)return;
-    dcur=it;dRev=rev;dAdm=adm;cartLoad(id);drawDetail();
-    if(BIZ_PAGE&&revOpen&&!dJumped){dJumped=true;$('rev-t').scrollIntoView({block:'start'})}
+    dcur=it;dRev=rev;drawDetail();
   }catch(e){if(seq===dseq)drawDetailError(errMsg(e),id)}
 }
 function openDetail(id,openReviews){
-  if(!BIZ_PAGE){location.href=bizUrl(id,openReviews);return}
-  dopen=id;dcur=null;dRev=null;revOpen=!!openReviews;loadDetail(id);
+  dopen=id;dcur=null;dRev=null;revOpen=!!openReviews;
+  dov.hidden=false;document.body.style.overflow='hidden';
+  dov.querySelector('.sheet').scrollTop=0;loadDetail(id);$('dtitle').focus();
 }
-/* Re-fetch the profile (for example after logging in, so review eligibility updates). */
-function refreshDetail(){if(BIZ_PAGE&&dopen){dseq++;loadDetail(dopen)}}
-if(BIZ_PAGE){
-  const id=new URLSearchParams(location.search).get('id');
-  if(id)openDetail(id,location.hash==='#reviews');
-  else drawDetailError('This link is missing the business. Go back to the Board and pick one.',null);
+/* Re-fetch the open profile (for example after logging in, so review eligibility updates). */
+function refreshDetail(){if(!dov.hidden&&dopen){dseq++;loadDetail(dopen)}}
+function closeDetail(){
+  dseq++;dov.hidden=true;document.body.style.overflow='';
+  const b=document.querySelector(`[data-detail="${CSS.escape(dopen||'')}"]`);if(b)b.focus();
 }
-if(dov)dov.addEventListener('click',e=>{
+$('dclose').addEventListener('click',closeDetail);
+dov.addEventListener('click',e=>{
+  if(e.target===dov)closeDetail();
   const rt=e.target.closest('#rev-t');
   if(rt){revOpen=!revOpen;rt.setAttribute('aria-expanded',revOpen);$('rev-p').hidden=!revOpen;if(revOpen)$('rev-p').scrollIntoView({block:'nearest',behavior:'smooth'});return}
-  const cb=e.target.closest('[data-cart]');if(cb){cartClick(cb);return}
-  if(e.target.closest('#cart-x')){cart={};cartSave(dcur.id);drawCart();say('Basket emptied');return}
-  const go=e.target.closest('#cart-go');if(go){cartSend(go);return}
-  const ed=e.target.closest('[data-edit]');if(ed){openEdit(ed.dataset.edit,ed);return}
-  const rw=e.target.closest('[data-rw]');if(rw){reviewDecide(rw);return}
   const au=e.target.closest('[data-auth]');if(au){openAuth('up',refreshDetail,au);return}
   const dm=e.target.closest('[data-dm]');if(dm){startDM(dm.dataset.dm,dm);return}
   const c=e.target.closest('[data-copy]');
@@ -289,6 +170,17 @@ if(dov)dov.addEventListener('click',e=>{
   const pb=e.target.closest('[data-p]');if(pb&&dcur)lbOpen(dcur.photos,pb);
   const h=e.target.closest('[data-hl]');if(h&&dcur)openStory(+h.dataset.hl,h);
 });
+document.addEventListener('keydown',e=>{
+  if(dov.hidden||!lb.hidden||!sv.hidden||!mov.hidden||!aov.hidden||!mnu.hidden)return;
+  if(e.key==='Escape'){closeDetail();return}
+  if(e.key!=='Tab')return;
+  const f=[...dov.querySelectorAll('button,input,select,textarea')].filter(el=>!el.disabled&&el.offsetParent!==null);
+  if(!f.length)return;
+  const a=f[0],z=f[f.length-1];
+  if(e.shiftKey&&(document.activeElement===a||document.activeElement===$('dtitle'))){e.preventDefault();z.focus()}
+  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+});
+
 /* ---------- photo viewer ---------- */
 let lbList=[],lbI=0,lbOpener=null;
 const lb=document.createElement('div');

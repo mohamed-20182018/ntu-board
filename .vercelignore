@@ -6,12 +6,3 @@ README.md
 .DS_Store
 **/.DS_Store
 *.md
-
-# Local only: the local database, settings, test files and old folders never go to Vercel
-.data/
-.env
-.env.*
-!.env.example
-test/
-board-front-end/
-public/

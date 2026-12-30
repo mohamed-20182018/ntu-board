@@ -15,32 +15,9 @@ function refreshBadgeCount(n){
   const b=$('msg-badge');b.hidden=!M.unread;b.textContent=M.unread;
   $('open-msg').setAttribute('aria-label','Messages'+(M.unread?`, ${M.unread} unread`:''));
 }
-/* Admins: how many things are waiting (listings and changes to approve + reports), as a number on the Admin tab,
-   plus a pop-up when there is something new. Closing it keeps it closed until the number goes up. */
-function adminBadge(a){
-  const n=a?a.listings+(a.edits||0)+a.reports:0,b=$('admin-badge'),tab=$('open-admin');
-  b.hidden=!n;b.textContent=n>99?'99+':n||'';
-  if(n)tab.setAttribute('aria-label',`Admin, ${n} waiting`);else tab.removeAttribute('aria-label');
-  /* the browser tab too: "(2) Discover | the Board" */
-  const title=document.title.replace(/^\(\d+\+?\) /,''),want=(n?`(${b.textContent}) `:'')+title;if(document.title!==want)document.title=want;
-  let seen=0;try{seen=+sessionStorage.getItem('board.admseen')||0}catch(_){}
-  const keep=v=>{try{sessionStorage.setItem('board.admseen',v)}catch(_){}};
-  let p=$('adm-pop');
-  if(!n||document.body.dataset.page==='admin'){keep(n);if(p)p.remove();return}
-  if(n<seen)keep(n);
-  if(n<=seen&&!p)return;
-  if(!p){
-    p=document.createElement('div');p.id='adm-pop';p.setAttribute('role','status');document.body.appendChild(p);
-    p.addEventListener('click',e=>{if(e.target.closest('button')){keep(p.dataset.n);p.remove()}});
-  }
-  if(p.dataset.n===String(n))return;
-  p.dataset.n=n;
-  const parts=[a.listings&&`${a.listings} listing${a.listings>1?'s':''} to approve`,a.edits&&`${a.edits} change${a.edits>1?'s':''} to approve`,a.reports&&`${a.reports} report${a.reports>1?'s':''} to read`].filter(Boolean);
-  p.innerHTML=`<div><b>${parts.join(', ')}</b><a href="admin.html">Open Admin</a></div><button type="button" aria-label="Close">${X_ICON}</button>`;
-}
 async function refreshBadge(){
-  if(!USER){refreshBadgeCount(0);adminBadge(null);return}
-  try{const r=await API.unread();refreshBadgeCount(r.count);adminBadge(r.admin)}catch(_){}
+  if(!USER){refreshBadgeCount(0);return}
+  try{refreshBadgeCount(await API.unread())}catch(_){}
 }
 function closeMsgIfOpen(){M.owns=[];M.own=null;M.th=[];M.cur=null;M.curT=null;M.msgs=[];refreshBadgeCount(0);if(mpage)drawSignedOut()}
 
@@ -173,9 +150,7 @@ function drawSignedOut(){
 /* Called by main.js once the session is known. Reads ?t=thread&as=b|s&l=listing from the address. */
 function initMessagesPage(){
   if(!mpage)return;
-  /* logging out clears the chat from the address; opening a link from an email while logged out keeps it for after */
-  if(!USER){drawSignedOut();if(location.search&&M.was)history.replaceState(null,'','messages.html');return}
-  M.was=true;
+  if(!USER){drawSignedOut();if(location.search)history.replaceState(null,'','messages.html');return}
   const p=new URLSearchParams(location.search);
   M.mode=p.get('as')==='b'||(!p.get('t')&&USER.type==='business')?'b':'s';
   if(M.mode==='b'&&USER.type!=='business')M.mode='s';
@@ -185,17 +160,17 @@ function initMessagesPage(){
   drawMsg(true);
   loadThreads().then(()=>{if(M.cur)loadChat(M.cur)});
 }
-/* onOpen runs once the conversation exists (the basket empties itself then, not before). */
-async function startDM(listingId,btn,prefill,onOpen){
+async function startDM(listingId,btn,prefill){
   requireLogin(async()=>{
     const done=busy(btn&&btn.matches('.btn')?btn:null);
     try{
-      const t=await API.openThread(listingId);if(onOpen)onOpen();
+      const t=await API.openThread(listingId);
       if(!mpage){
         try{if(prefill)sessionStorage.setItem('board.draft',prefill)}catch(_){}
         location.href=msgUrl(t.id,'s');return;
       }
       done();M.mode='s';M.draft=prefill||'';M.cur=t.id;M.curT=t;M.msgs=[];
+      if(!dov.hidden)closeDetail();
       loadThreads().then(()=>loadChat(t.id));
     }catch(e){done();say(errMsg(e))}
   },btn);
