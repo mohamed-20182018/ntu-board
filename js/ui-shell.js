@@ -10,10 +10,12 @@
     <div class="pill">
       <a class="logo" href="index.html"><span class="pin" aria-hidden="true"></span>the Board</a>
       <nav class="nav" id="nav" aria-label="Main">
-        <a class="l" href="index.html#browse"${cur('home')}>Browse</a>
+        <a class="l" href="discover.html"${cur('discover')}>Discover</a>
+        <a class="l" href="rankings.html"${cur('rankings')}>Rankings</a>
         <a class="l" href="how-it-works.html"${cur('how')}>How it works</a>
         <a class="l" href="messages.html" id="open-msg"${cur('messages')}>Messages<span class="mbadge" id="msg-badge" hidden></span></a>
-        <button class="l navbtn" type="button" id="open-dash" hidden>Dashboard</button>
+        <button class="l navbtn" type="button" id="open-dash" hidden>Dashboard<span class="mbadge" id="dash-badge" hidden></span></button>
+        <a class="l" href="admin.html" id="open-admin"${cur('admin')} hidden>Admin<span class="mbadge" id="admin-badge" hidden></span></a>
         <span class="authnav" id="auth-nav"></span>
         <button class="btn pink listbtn" type="button" data-open-register>List a business</button>
       </nav>
@@ -21,15 +23,19 @@
     </div>
   </div>
 </header>`;
+  /* The top businesses strip: under the header on every page, unless the page has a #mq-slot for it (the home page puts it under the featured notes). */
+  const MQ='<div class="marquee" role="region" aria-labelledby="mq-h"><h2 class="mq-label" id="mq-h">Top businesses this week</h2><ol class="sr" id="top-sr"></ol><div class="mq-scroll" aria-hidden="true"><div class="track" id="track"></div></div></div>';
+  const slot=document.getElementById('mq-slot');
+  if(slot)slot.outerHTML=MQ;else document.getElementById('site-header').insertAdjacentHTML('afterend',MQ);
 
   document.getElementById('site-footer').outerHTML=`<footer id="site-footer">
   <div class="wrap">
     <div class="notice" id="demo-note"><span class="pin" aria-hidden="true"></span><div>${API.isSupabase?'<strong>Listings are sent in by students and checked before they appear.</strong> Accounts, messaging and reviews are a demo for now: they’re only kept in this browser, so don’t use a real password.':'<strong>This is a demo.</strong> Every listing here is an example and nothing is live yet. Try signing up, messaging a business or listing your own.'}</div></div>
     <div class="fcols">
       <div class="fbrand"><a class="logo" href="index.html"><span class="pin" aria-hidden="true"></span>the Board</a><p>Student businesses and societies in one place. Made by students, for students.</p></div>
-      <nav aria-label="Find things"><h3>Find</h3><a href="index.html#browse">Browse everything</a><a href="index.html?cat=Hair#browse">Hair</a><a href="index.html?cat=Food#browse">Food</a><a href="index.html?cat=Nails#browse">Nails</a><a href="index.html?cat=Photography#browse">Photography</a><a href="index.html?tab=socs#browse">Societies</a></nav>
+      <nav aria-label="Find things"><h3>Find</h3><a href="discover.html">Discover everything</a><a href="rankings.html">Rankings</a><a href="discover.html?cat=Hair">Hair</a><a href="discover.html?cat=Food">Food</a><a href="discover.html?cat=Nails">Nails</a><a href="discover.html?cat=Photography">Photography</a><a href="discover.html?tab=socs">Societies</a></nav>
       <nav aria-label="For businesses"><h3>For businesses</h3><button class="flink" type="button" data-open-register>List your business</button><a href="how-it-works.html#businesses">How listing works</a><a href="how-it-works.html#reviews">How reviews work</a></nav>
-      <nav aria-label="Help"><h3>Help</h3><a href="how-it-works.html">How it works</a><a href="how-it-works.html#safety">Staying safe</a><a href="how-it-works.html#faq">Questions</a><a href="privacy.html#contact">Contact us</a></nav>
+      <nav aria-label="Help"><h3>Help</h3><a href="how-it-works.html">How it works</a><a href="how-it-works.html#safety">Staying safe</a><a href="how-it-works.html#faq">Questions</a><a href="privacy.html#contact">Contact us</a><button class="flink" type="button" data-open-settings>Appearance</button></nav>
       <nav aria-label="Legal"><h3>Legal</h3><a href="privacy.html">Privacy notice</a><a href="privacy.html#cookies">Cookies</a><a href="terms.html">Terms of use</a></nav>
     </div>
     <div class="flegal"><small>The Board is a listings platform. We don't vet, endorse, or take responsibility for anyone's product or service. Not an official university or students’ union service.</small><small>&copy; ${new Date().getFullYear()} the Board</small></div>

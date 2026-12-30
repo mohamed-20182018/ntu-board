@@ -27,8 +27,11 @@ const LANES=[
 /* Keep these two lists in step with the backend's allowed categories (docs/API.md, POST /listings). */
 const SUBS={Hair:['Barbers','Braids'],Nails:['Gel & BIAB','Acrylics','Nail art'],Food:['Cakes & bakes','Meal prep','Hot meals','Snacks'],Photography:['Grad shoots','Portraits','Events']};
 /* Where a business is based. Keep in step with the backend (GET /areas). */
-const AREAS=['City centre','Lenton','Radford','Beeston','West Bridgford','Sneinton','Online'];
+const AREAS=["City centre", "Arboretum", "Arnold", "Aspley", "Basford", "Beeston", "Bestwood", "Bilborough", "Bingham", "Bramcote", "Bulwell", "Carlton", "Carrington", "Chilwell", "Clifton", "Dunkirk", "Forest Fields", "Gedling", "Hucknall", "Hyson Green", "Lace Market", "Lenton", "Long Eaton", "Mapperley", "Netherfield", "Radcliffe on Trent", "Radford", "Ruddington", "Sherwood", "Sneinton", "Southwell", "St Ann's", "Stapleford", "The Meadows", "The Park", "Toton", "West Bridgford", "Wilford", "Wollaton", "Elsewhere in Notts", "Online"];
 const CATS={services:['Hair','Nails','Lashes','Food','Photography','Other'],socs:['Culture','Sport','Tech','Arts','Faith','Academic','Other'],official:['University','Students’ union']};
+
+/* true once we know whether the visitor is logged in (js/main.js) */
+let AUTH_READY=false;
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -41,6 +44,10 @@ const stars=(n,sz=14)=>{const r=Math.round(n);return `<span class="stars" role="
 const initials=n=>String(n||'').split(/\s+/).filter(w=>/^[A-Za-z0-9]/.test(w)).slice(0,2).map(w=>w[0].toUpperCase()).join('');
 /* Avatar. it: { name, cat, avatar (image URL or null) } */
 const avatar=(it,sz)=>`<span class="av" aria-hidden="true" style="--s:${sz}px;background:${(CAT[it.cat]||CAT.Other).c}">${it.avatar?`<img src="${esc(it.avatar)}" alt="" decoding="async">`:`<b>${esc(initials(it.name))}</b>`}</span>`;
+
+/* Every picture a listing has, cover first, no repeats. Anything that shows "the listing's picture" must use this,
+   so a listing with only a cover (or only photos) never looks empty. */
+const pics=it=>[...new Set([it.banner].concat(it.photos||[]).filter(Boolean))];
 
 /* Times arrive as ISO strings from the API. */
 function relTime(iso){

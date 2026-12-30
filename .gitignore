@@ -1,2 +1,9 @@
 server/data.json
 .DS_Store
+node_modules/
+.data/
+.env
+.env.local
+.vercel
+public/
+.env*

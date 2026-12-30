@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script src="js/theme-boot.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Discover | the Board</title>
+<meta name="description" content="Search and filter every student business and society on the Board.">
+<link rel="preload" href="fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-page="discover">
+
+<header id="site-header"></header>
+
+<main id="top">
+  <section class="wrap browse first" id="browse" aria-labelledby="browse-h">
+    <div class="browse-head">
+      <h1 id="browse-h">Discover</h1>
+      <p>Every student business and society on the Board. Search, pick a category, then sort and filter.</p>
+    </div>
+
+    <form class="search" role="search" id="search-form">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <label class="sr" for="q">Search the Board</label>
+      <input id="q" type="search" placeholder="Search braids, cakes, nail art" autocomplete="off">
+      <button class="btn pink" type="submit">Search</button>
+    </form>
+
+    <div class="lanes" id="lanes" role="tablist" aria-label="Board sections"></div>
+    <div class="tiles" id="tiles" role="group" aria-label="Choose a category"></div>
+    <div class="catpanel" id="catpanel" hidden></div>
+    <div class="filters" id="filters" hidden></div>
+
+    <div id="mq-slot"></div>
+    <!-- Sponsored spotlight: businesses pay to appear here (js/ui-promo.js) -->
+    <div class="promo-c" id="promo-c" hidden></div>
+    <p class="sr" id="status" aria-live="polite"></p>
+    <div class="grid" id="grid" role="tabpanel"></div>
+  </section>
+</main>
+
+<footer id="site-footer"></footer>
+<noscript><div class="wrap" style="padding-block:24px">The Board needs JavaScript to show listings.</div></noscript>
+
+<!-- Order matters: settings, demo backend (remove these two in production), API client, then the screens. -->
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/mock-backend.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-shell.js"></script>
+<script src="js/ui-theme.js"></script>
+<script src="js/ui-auth.js"></script>
+<script src="js/ui-browse.js"></script>
+<script src="js/ui-register.js"></script>
+<script src="js/ui-detail.js"></script>
+<script src="js/ui-messages.js"></script>
+<script src="js/ui-dashboard.js"></script>
+<script src="js/ui-promo.js"></script>
+<script src="js/ui-profile.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

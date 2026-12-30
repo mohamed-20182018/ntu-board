@@ -5,12 +5,14 @@ aov.className='overlay';aov.hidden=true;aov.style.zIndex=70;
 aov.innerHTML='<div class="sheet" id="asheet" role="dialog" aria-modal="true" aria-labelledby="a-title"></div>';
 document.body.appendChild(aov);
 
+/* new notices from the Board (warnings, take-downs) */
+function dashBadge(n){const b=$('dash-badge');b.hidden=!n;b.textContent=n||'';$('open-dash').setAttribute('aria-label','Dashboard'+(n?`, ${n} new notice${n>1?'s':''}`:''))}
 function renderAuth(){
   $('auth-nav').innerHTML=USER
     ?`<a class="me" href="profile.html" title="Your profile"${document.body.dataset.page==='profile'&&!location.search.includes('u=')?' aria-current="page"':''}>${avatar({name:USER.name,cat:'Other',avatar:USER.avatar},28)}<span>${esc(USER.name.split(' ')[0])}</span></a><button class="navbtn" type="button" data-auth="out">Log out</button>`
     :`<button class="navbtn" type="button" data-auth="in">Log in</button><button class="btn" type="button" data-auth="up">Sign up</button>`;
 }
-function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile()}
+function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;dashBadge(u&&u.notices);$('open-admin').hidden=!(u&&u.admin);if(typeof loadAdmin==='function')loadAdmin();if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile();if(typeof refreshDetail==='function')refreshDetail()}
 
 function drawAuth(msg,keep){
   keep=keep||{};
@@ -35,7 +37,7 @@ function drawAuth(msg,keep){
       <div class="f"><label for="a-pw">Password ${up?'<span class="hint">at least 8 characters</span>':''}</label><input type="password" id="a-pw" autocomplete="${up?'new-password':'current-password'}" maxlength="128">
         ${up?'':'<button class="link" type="button" data-am="forgot" style="margin-top:6px">Forgot password?</button>'}</div>
       ${up?`<div class="f"><label for="a-type">I'm joining as</label><select id="a-type"><option value="student">A student looking for services</option><option value="business" ${keep.type==='business'?'selected':''}>A student running a business or society</option></select></div>
-      <label class="check" for="a-agree"><input type="checkbox" id="a-agree" ${keep.agree?'checked':''}>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and have read the <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>. I understand the Board is a listings platform only and is not an official university or students’ union service.</label>
+      <label class="check" for="a-agree"><input type="checkbox" id="a-agree" ${keep.agree?'checked':''}><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and have read the <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>. I understand the Board is a listings platform only and is not an official university or students’ union service.</span></label>
       <div class="ts" id="a-ts"></div>`:''}
       <p class="err" id="a-err" role="alert" ${msg?'':'hidden'}>${esc(msg||'')}</p>
       ${API.cfg.demoLogins&&!up?'<p class="hint" style="margin:0 0 10px">Demo: see the business side with <button class="link" type="button" id="a-demo">the demo business account</button> (owner@demo.test / demo1234).</p>':''}
@@ -78,7 +80,7 @@ function openAuth(mode,cb,btn){
   aMode=mode;afterAuth=cb||null;aOpener=btn||document.activeElement;
   aov.hidden=false;document.body.style.overflow='hidden';drawAuth();$('a-title').focus();
 }
-function closeAuth(){aov.hidden=true;if(dov.hidden&&mov.hidden&&ov.hidden)document.body.style.overflow='';if(aOpener&&aOpener.isConnected)aOpener.focus()}
+function closeAuth(){aov.hidden=true;if(ov.hidden)document.body.style.overflow='';if(aOpener&&aOpener.isConnected)aOpener.focus()}
 
 aov.addEventListener('click',e=>{
   if(e.target===aov||e.target.closest('#a-x')){closeAuth();return}
@@ -130,7 +132,7 @@ aov.addEventListener('submit',async e=>{
   }
   setUser(user);
   const cb=afterAuth;afterAuth=null;aOpener=$('auth-nav');
-  aov.hidden=true;if(dov.hidden&&mov.hidden)document.body.style.overflow='';
+  aov.hidden=true;if(ov.hidden)document.body.style.overflow='';
   say(up?'Welcome to the Board, '+user.name.split(' ')[0]:'Logged in');
   if(cb)cb();
   else if(up&&user.type==='business')openSheet({currentTarget:$('auth-nav')});
@@ -169,6 +171,6 @@ function askUpgrade(cb,btn){
 }
 async function doUpgrade(btn){
   const done=busy(btn,'Switching…');
-  try{const u=await API.upgrade();setUser(u);const cb=afterUpgrade;afterUpgrade=null;aov.hidden=true;if(dov.hidden&&mov.hidden)document.body.style.overflow='';say('You now have a business account');if(cb)cb()}
+  try{const u=await API.upgrade();setUser(u);const cb=afterUpgrade;afterUpgrade=null;aov.hidden=true;if(ov.hidden)document.body.style.overflow='';say('You now have a business account');if(cb)cb()}
   catch(e){done();const er=$('up-err');er.textContent=errMsg(e);er.hidden=false}
 }

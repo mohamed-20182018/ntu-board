@@ -1,0 +1,29 @@
+{
+  "name": "the-board",
+  "private": true,
+  "description": "the Board: student businesses and societies. Static front end + Vercel API functions.",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "node --watch server/dev.js",
+    "dev:mock": "node --watch server/dev-server.js",
+    "seed": "node backend/seed.js",
+    "test": "node --test test/*.test.js",
+    "migrate": "node scripts/migrate.js"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@vercel/blob": "^2.8.1",
+    "@vercel/functions": "^3.9.11",
+    "busboy": "^1.6.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8"
+  },
+  "overrides": {
+    "zod": "^4.6.7"
+  }
+}

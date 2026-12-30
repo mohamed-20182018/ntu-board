@@ -3,34 +3,24 @@
 <head>
 <meta charset="utf-8">
 <script src="js/theme-boot.js"></script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Community rules | the Board</title>
 <meta name="description" content="The rules for posting listings and reviews on the Board.">
-<style>
-:root{--bg:#F4F2FB;--surface:#FFF;--ink:#17131F;--muted:#615A72;--line:#17131F;--pink:#FF4F8B;--butter:#FFD84D}
-@media (prefers-color-scheme:dark){:root{--bg:#120F19;--surface:#1D1828;--ink:#F3F0FA;--muted:#A79FBA;--line:#F3F0FA;--pink:#FF6A9C}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
-.wrap{max-width:760px;margin:0 auto;padding:32px 20px 64px}
-a{color:inherit}
-.back{display:inline-block;font-weight:700;text-decoration:none;border:2px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--surface)}
-h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:28px 0 8px;letter-spacing:-.03em}
-h2{font-size:20px;margin:32px 0 8px}
-.lede{color:var(--muted);font-size:18px}
-.box{border:2px solid var(--line);border-radius:18px;background:var(--surface);padding:18px 20px;margin-top:20px}
-.box.warn{background:var(--butter);color:#17131F}
-.box.warn *{color:#17131F}
-ul{padding-left:22px}
-small{color:var(--muted)}
-</style>
+<link rel="preload" href="fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/styles.css">
 </head>
-<body>
-<div class="wrap">
-  <a class="back" href="/">&larr; Back to the Board</a>
-  <h1>Community rules</h1>
-  <p class="lede">The Board is for students to find each other's businesses and societies. Keep it useful, honest and respectful.</p>
+<body data-page="rules">
 
-  <div class="box warn"><strong>The short version:</strong> be real, be decent, and don't post anything you wouldn't say to someone's face on campus.</div>
+<header id="site-header"></header>
+
+<main id="top">
+  <section class="wrap page-hero">
+    <h1>Community rules</h1>
+    <p>The Board is for students to find each other's businesses and societies. Keep it useful, honest and respectful.</p>
+  </section>
+  <article class="wrap legal">
+  <div class="lbox warn"><strong>The short version:</strong> be real, be decent, and don't post anything you wouldn't say to someone's face on campus.</div>
 
   <h2>1. No offensive language</h2>
   <p>Listings and reviews can't contain swearing, slurs or insults. Posts with offensive words are blocked automatically and won't go up.</p>
@@ -82,11 +72,32 @@ small{color:var(--muted)}
   <h2>What happens if you break the rules</h2>
   <p>We may remove your listing or review without warning. Repeated or serious breaks can lead to your account being removed.</p>
 
-  <div class="box">
+  <div class="lbox">
     <p style="margin:0">The Board is a listings platform only. We don't vet, endorse or take responsibility for anyone's product or service. Not an official university or students’ union service.</p>
   </div>
 
   <p><small>Last updated November 2026.</small></p>
-</div>
+  </article>
+</main>
+<footer id="site-footer"></footer>
+<noscript><div class="wrap" style="padding-block:24px">The Board needs JavaScript.</div></noscript>
+
+<!-- Order matters: settings, demo backend (remove these two in production), API client, then the screens. -->
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/mock-backend.js"></script>
+<script src="js/api.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-shell.js"></script>
+<script src="js/ui-theme.js"></script>
+<script src="js/ui-auth.js"></script>
+<script src="js/ui-browse.js"></script>
+<script src="js/ui-register.js"></script>
+<script src="js/ui-detail.js"></script>
+<script src="js/ui-messages.js"></script>
+<script src="js/ui-dashboard.js"></script>
+<script src="js/ui-promo.js"></script>
+<script src="js/ui-profile.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

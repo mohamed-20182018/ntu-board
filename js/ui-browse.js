@@ -7,16 +7,21 @@ const B={sort:'',minRating:0,facets:{},tab:'services',cat:null,sub:null,term:'',
 
 /* ---------- top strip ---------- */
 async function loadTop(){
-  if(!onHome)return;
+  if(!$('track'))return;
   try{
-    const r=await API.top(),names=r.items.map(x=>x.name);
-    if(!names.length){$$('track').parentElement.parentElement.hidden=true;return}
-    $$('track').innerHTML=names.concat(names,names,names).map(w=>`<span>${esc(w)}</span>`).join('');
+    const items=(await API.top()).items;
+    if(!items.length){$$('track').parentElement.parentElement.hidden=true;return}
+    const rated=x=>x.rating!=null&&x.reviewCount;
+    /* sticky notes, repeated so the loop has no gap; the strip is hidden from screen readers, which get the list below instead */
+    $$('track').innerHTML=items.concat(items,items,items).map((x,i)=>`<a class="note" tabindex="-1" href="${esc(bizUrl(x.id))}" data-cat="${esc(x.cat||'Other')}" style="--tilt:${[-2.2,1.4,-0.8,2,-1.5][i%5]}deg"><b>${esc(x.name)}</b><span class="nr">${rated(x)?`${stars(x.rating,12)}${x.rating.toFixed(1)}<small>(${x.reviewCount})</small>`:'New on the Board'}</span></a>`).join('');
+    $$('top-sr').innerHTML=items.map(x=>`<li><a href="${esc(bizUrl(x.id))}">${esc(x.name)}</a>${rated(x)?`, rated ${x.rating.toFixed(1)} from ${x.reviewCount} review${x.reviewCount>1?'s':''}`:''}</li>`).join('');
   }catch(_){$$('track').parentElement.parentElement.hidden=true}
 }
 
+document.querySelectorAll('.home-cats .tile').forEach(t=>{const c=CAT[t.dataset.cat];if(c)t.querySelector('.pin').insertAdjacentHTML('afterend',svg(ICONS[c.i],26,1.8))});
+
 /* ---------- tiles + tabs ---------- */
-$$('tiles').innerHTML=TILES.map(t=>`<button class="tile" type="button" data-cat="${t}" aria-pressed="false" style="background:${CAT[t].c}">${svg(ICONS[CAT[t].i],34,2)}<b>${t}</b></button>`).join('');
+$$('tiles').innerHTML=TILES.map((t,i)=>`<button class="tile" type="button" data-cat="${t}" aria-pressed="false" style="--tilt:${[-1.4,1,-0.6,1.3][i%4]}deg"><span class="pin" aria-hidden="true"></span>${svg(ICONS[CAT[t].i],26,1.8)}<b>${t}</b><span class="tsub">${esc((SUBS[t]||[]).join(', '))}</span></button>`).join('');
 $$('tiles').addEventListener('click',e=>{
   const b=e.target.closest('.tile');if(!b)return;
   B.cat=(B.cat===b.dataset.cat)?null:b.dataset.cat;B.sub=null;
@@ -59,8 +64,8 @@ function headFor(it){
   return {bg:'var(--sky)',icon:ICONS.bell};
 }
 function cardHTML(it){
-  const h=headFor(it),ph=it.photos||[],kind=it.kind;
-  const tag=it.preview?'Your preview':it.example?'Example':'';
+  const h=headFor(it),ph=pics(it),kind=it.kind;
+  const tag=it.noTag?'':it.preview?'Your preview':it.example?'Example':'';
   const tagEl=tag?`<span class="ex">${tag}</span>`:'';
   const head=ph.length
     ?`<div class="card-head has-photo"><button class="shot" type="button" data-lb="${esc(it.id)}" aria-label="View ${ph.length} photo${ph.length>1?'s':''} of ${esc(it.name)}"><img src="${esc(ph[0])}" alt="" decoding="async" loading="lazy"></button>${ph.length>1?`<span class="pc">1/${ph.length}</span>`:''}${tagEl}</div>`
@@ -69,8 +74,8 @@ function cardHTML(it){
   return `<article class="card">
     ${head}
     <div class="card-body">
-      ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div><span class="cat">${esc(it.cat)}</span>`:`<span class="cat">${esc(it.cat)}</span>`}
-      <h3>${kind==='services'&&!it.preview?`<button class="cardlink" type="button" data-detail="${esc(it.id)}">${esc(it.name)}</button>`:esc(it.name)}</h3>
+      ${kind==='services'?`<div class="who">${avatar(it,64)}<span class="svc">${esc(it.sub||it.cat)}</span></div>`:`<span class="cat">${esc(it.cat)}</span>`}
+      <h3>${kind==='services'&&!it.preview?`<a class="cardlink" href="${esc(bizUrl(it.id))}">${esc(it.name)}</a>`:esc(it.name)}</h3>
       ${kind==='services'&&whereText(it)?`<p class="near">${PIN_ICON}${esc(whereText(it))}</p>`:''}
       ${kind==='services'?`<div class="rate">${n&&it.rating!=null?`${stars(it.rating)}<span>${it.rating.toFixed(1)} (${n})</span>`:'<span>No reviews yet</span>'}</div>`:''}
       <p>${esc(it.desc)}</p>
@@ -97,8 +102,8 @@ function drawChrome(){
   if(svc&&B.cat){
     const c=CAT[B.cat]||CAT.Other,types=SUBS[B.cat]||[],f=B.facets.subs||{};
     const all=Object.values(f).reduce((a,n)=>a+n,0);
-    cp.hidden=false;
-    cp.innerHTML=`<div class="cp-head"><span class="cp-ic" style="background:${c.c}">${svg(ICONS[c.i],26,2)}</span><div><h3>${esc(B.cat)}</h3><p>${B.status==='loading'?'Loading…':`${B.total} ${B.total===1?'listing':'listings'}${B.sub?' in '+esc(B.sub):''}`}</p></div><button class="btn ghost sm" type="button" id="clear-cat">All categories</button></div>
+    cp.hidden=false;cp.dataset.cat=B.cat;
+    cp.innerHTML=`<div class="cp-head"><span class="cp-ic">${svg(ICONS[c.i],26,2)}</span><div><h3>${esc(B.cat)}</h3><p>${B.status==='loading'?'Loading…':`${B.total} ${B.total===1?'listing':'listings'}${B.sub?' in '+esc(B.sub):''}`}</p></div><button class="btn ghost sm" type="button" id="clear-cat">All categories</button></div>
       ${types.length?`<p class="cp-q" id="cp-q">What are you looking for?</p><div class="cp-types" role="group" aria-labelledby="cp-q">${['All'].concat(types).map(x=>{const n=x==='All'?all:(f[x]||0);return `<button class="typebtn" type="button" data-sub="${esc(x)}" aria-pressed="${(x==='All'&&!B.sub)||x===B.sub}">${esc(x==='All'?'Everything':x)}<i>${n}</i></button>`}).join('')}</div>`:''}`;
   }else{cp.hidden=true;cp.innerHTML=''}
   if(svc){
@@ -146,6 +151,32 @@ async function loadListings(append){
   drawGrid();
   if(!append&&typeof loadPromo==='function')loadPromo();
 }
+/* Hero notes: up to six featured businesses (the best rated, as on How it works), each pinned as a sticky note */
+async function loadHeroNotes(){
+  if(!$('hero-notes'))return;
+  try{
+    const items=((await API.listings({kind:'services',sort:'top',limit:6})).items||[]).filter(x=>x.reviewCount);
+    if(!items.length)return;
+    const el=$('hero-notes');
+    el.innerHTML=items.map((x,i)=>`<a class="sticker ${'abcdef'[i]}${x.avatar?' has-ph':''}" href="${esc(bizUrl(x.id))}">${x.avatar?`<span class="sk-ph" aria-hidden="true"><img src="${esc(x.avatar)}" alt="" loading="lazy" decoding="async"></span>`:''}<span class="sk-k">${esc(x.sub||x.cat)}</span><b>${esc(x.name)}</b><span class="sk-m">${stars(x.rating,11)} ${x.rating.toFixed(1)}${whereText(x)?` · ${esc(whereText(x))}`:''}</span></a>`).join('');
+    el.removeAttribute('aria-hidden');$('hn-h').hidden=false;
+  }catch(_){}
+}
+/* Home: under each category note, its three best-rated businesses as pinned slips */
+async function loadHomeCats(){
+  const lists=[...document.querySelectorAll('.cat-top')];if(!lists.length)return;
+  await Promise.all(lists.map(async ol=>{
+    const cat=ol.id.replace('cat-top-','');
+    try{
+      const items=((await API.listings({kind:'services',category:cat,sort:'top',limit:3})).items||[]);
+      if(!items.length){ol.innerHTML=`<li class="slip empty-slip">Nobody yet. <button class="link" type="button" data-open-register>List yours</button></li>`;return}
+      ol.innerHTML=items.map(x=>{const ph=pics(x)[0];return `<li><a class="slip" href="${esc(bizUrl(x.id))}">
+        <span class="slip-ph" style="background:${(CAT[x.cat]||CAT.Other).c}">${ph?`<img src="${esc(ph)}" alt="" loading="lazy" decoding="async">`:svg(ICONS[(CAT[x.cat]||CAT.Other).i],18,1.8)}</span>
+        <span class="slip-t"><b>${esc(x.name)}</b><span>${x.reviewCount&&x.rating!=null?`${stars(x.rating,11)} ${x.rating.toFixed(1)}`:'New'}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></span></a></li>`}).join('')
+        +`<li><a class="slip-all" href="discover.html?cat=${encodeURIComponent(cat)}">See all ${esc(cat.toLowerCase())}</a></li>`;
+    }catch(_){ol.hidden=true}
+  }));
+}
 async function loadMeta(){if(!onHome)return;try{B.counts=(await API.meta()).counts;drawChrome()}catch(_){}}
 /* Update one card in place (for example after a new review) without reloading the list. */
 function patchListing(id,patch){const it=B.items.find(x=>x.id===id);if(it){Object.assign(it,patch);drawGrid()}}
@@ -161,5 +192,5 @@ grid.addEventListener('click',e=>{
   }
   const d=e.target.closest('[data-detail]');if(d){openDetail(d.dataset.detail,d);return}
   const s=e.target.closest('.shot');
-  if(s){const it=B.items.find(x=>x.id===s.dataset.lb);if(it&&it.photos)lbOpen(it.photos,s)}
+  if(s){const it=B.items.find(x=>x.id===s.dataset.lb);if(it)lbOpen(pics(it),s)}
 });
