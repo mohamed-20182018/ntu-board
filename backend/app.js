@@ -7,6 +7,7 @@
  * - Errors return { error: { code, message } } and never a stack trace.
  */
 const db = require('./db');
+const { isDeepStrictEqual: same } = require('util');
 const { HttpError, bad, need, str, has, LINKISH, id, token, sha256, EMAIL_RE, CATS, AREAS, km, price, coord, int, iso } = require('./util');
 const { jsonBody, fileBody, checkOrigin, clientIp, floodCheck, send } = require('./http');
 const { checkHuman, siteKey } = require('./human');
@@ -38,7 +39,7 @@ const adminEmails = () => String(process.env.ADMIN_EMAILS || process.env.ADMIN_E
 const isAdmin = u => !!(u && u.email_verified_at && adminEmails().includes(String(u.email).toLowerCase()));
 async function pubUser(u, self) {
   const out = { id: u.id, name: u.name, type: u.type, avatar: await avatarUrl(u.avatar_id), bio: u.bio || '', createdAt: iso(u.created_at) };
-  if (self) { out.email = u.email; if (isAdmin(u)) out.admin = true;
+  if (self) { out.email = u.email; out.emailMessages = u.email_messages; if (isAdmin(u)) out.admin = true;
     const un = await db.one('select count(*)::int as c from notices where user_id = $1 and seen_at is null', [u.id]); if (un.c) out.notices = un.c; } // an email address is only ever shown to its owner
   return out;
 }
@@ -104,8 +105,8 @@ async function respTime(listingId) { return (await respTimes([listingId])).get(l
 
 async function getListing(lid, user) {
   const l = await db.one(LSEL + ' where l.id = $1', [str(lid, 80)]);
-  /* Taken-down listings only show for admins (who can put them back); pending ones for their owner and admins. */
-  need(l && (l.status === 'live' || (user && isAdmin(user)) || (l.status === 'pending' && user && l.owner_id === user.id)), 404, 'not_found', 'That listing does not exist.');
+  /* Taken-down listings only show for admins (who can put them back); pending and hidden ones for their owner and admins. */
+  need(l && (l.status === 'live' || (user && isAdmin(user)) || (['pending', 'closed'].includes(l.status) && user && l.owner_id === user.id)), 404, 'not_found', 'That listing does not exist.');
   return l;
 }
 async function detail(l) {
@@ -192,11 +193,8 @@ async function ownedUploads(ids, userId) {
   return rows.length === want.length;
 }
 
-async function createListing(user, b) {
-  need(user.type === 'business', 403, 'forbidden', 'Listing is for business accounts. Switch your account to a business account first.');
-  const kind = b.kind;
-  need(has(CATS, kind), 400, 'validation_failed', 'Choose what you are registering.');
-  await sec.limit('listing:' + user.id, 10, 86400, 'You have added a lot of listings today. Try again tomorrow.');
+/* Checks everything typed in the listing form (new or edited) and returns it as table columns. */
+async function readListing(user, kind, b, had = []) { // had: pictures already on this listing, which may stay
   const name = str(b.name, 80), cat = str(b.cat, 40), desc = str(b.desc, 200), contact = str(b.contact, 120);
   const miss = [!name && 'a name', !cat && 'a category', !desc && 'a short description', !contact && 'a way to contact you'].filter(Boolean);
   if (miss.length) throw bad('Add ' + miss.join(', ') + ' to continue.');
@@ -212,20 +210,114 @@ async function createListing(user, b) {
   const sections = (Array.isArray(b.sections) ? b.sections : []).slice(0, 6).map(x => ({
     title: str(x && x.title, 30), items: (Array.isArray(x && x.items) ? x.items : []).map(t => str(t, 200)).filter(Boolean).slice(0, 6)
   })).filter(x => x.title && x.items.length);
-  const photoIds = (Array.isArray(b.photoIds) ? b.photoIds : []).map(x => str(x, 60)).filter(Boolean).slice(0, 4);
-  const avatarId = str(b.avatarId, 60) || null, bannerId = str(b.bannerId, 60) || null;
-  if (!(await ownedUploads([...photoIds, avatarId, bannerId], user.id))) throw bad('One of your pictures is missing. Upload it again.');
-  const area = str(b.area, 40);
-  if (kind === 'services' && !Object.prototype.hasOwnProperty.call(AREAS, area)) throw bad('Choose your area, or Online.');
-  const status = ['1', 'on', 'true'].includes(String(process.env.LISTING_APPROVAL || '').toLowerCase()) ? 'pending' : 'live';
-  const lid = id('lst');
+  const photo_ids = (Array.isArray(b.photoIds) ? b.photoIds : []).map(x => str(x, 60)).filter(Boolean).slice(0, 4);
+  const avatar_id = str(b.avatarId, 60) || null, banner_id = str(b.bannerId, 60) || null;
+  if (!(await ownedUploads([...photo_ids, avatar_id, banner_id].filter(x => !had.includes(x)), user.id))) throw bad('One of your pictures is missing. Upload it again.');
+  const area = str(b.area, 40), svc = kind === 'services';
+  if (svc && !has(AREAS, area)) throw bad('Choose your area, or Online.');
+  return { name, cat, sub: svc ? str(b.sub, 40) || null : null, area: svc ? area : null, descr: desc, meta, contact, menu,
+    policy: str(b.policy, 400) || null, sections, avatar_id, banner_id, photo_ids };
+}
+/* The columns an owner can change. true: stored as JSON. Fixed names, never input. */
+const CONTENT = { name: 0, cat: 0, sub: 0, area: 0, descr: 0, meta: 1, contact: 0, menu: 1, policy: 0, sections: 1, avatar_id: 0, banner_id: 0, photo_ids: 1 };
+const contentOf = l => Object.fromEntries(Object.keys(CONTENT).map(k => [k, l[k] ?? (CONTENT[k] ? [] : null)]));
+/* "name = $4, ..." and its values, numbered from `from` */
+function setContent(c, from) {
+  const ks = Object.keys(CONTENT);
+  return { sql: ks.map((k, i) => `${k} = $${from + i}${CONTENT[k] ? '::jsonb' : ''}`).join(', '), args: ks.map(k => (CONTENT[k] ? JSON.stringify(c[k]) : c[k])) };
+}
+const approvalOn = () => ['1', 'on', 'true'].includes(String(process.env.LISTING_APPROVAL || '').toLowerCase());
+const reviewLink = lid => `${appUrl()}/business.html?id=${encodeURIComponent(lid)}&from=admin`;
+
+async function createListing(user, b) {
+  need(user.type === 'business', 403, 'forbidden', 'Listing is for business accounts. Switch your account to a business account first.');
+  const kind = b.kind;
+  need(has(CATS, kind), 400, 'validation_failed', 'Choose what you are registering.');
+  await sec.limit('listing:' + user.id, 10, 86400, 'You have added a lot of listings today. Try again tomorrow.');
+  const c = await readListing(user, kind, b), status = approvalOn() ? 'pending' : 'live', lid = id('lst');
   await db.q(`insert into listings (id, kind, owner_id, status, name, cat, sub, area, descr, meta, contact, menu, policy, avatar_id, banner_id, photo_ids, sections)
               values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14, $15, $16::jsonb, $17::jsonb)`,
-    [lid, kind, user.id, status, name, cat, kind === 'services' ? str(b.sub, 40) || null : null, kind === 'services' ? area : null, desc,
-      JSON.stringify(meta), contact, JSON.stringify(menu), str(b.policy, 400) || null, avatarId, bannerId, JSON.stringify(photoIds), JSON.stringify(sections)]);
+    [lid, kind, user.id, status, c.name, c.cat, c.sub, c.area, c.descr, JSON.stringify(c.meta), c.contact, JSON.stringify(c.menu), c.policy,
+      c.avatar_id, c.banner_id, JSON.stringify(c.photo_ids), JSON.stringify(c.sections)]);
   audit('listing_create', { user: user.id, listing: lid, status });
-  if (status === 'pending') later(emails.admin('New listing to approve', [`"${name}" (${kind}, ${cat}) by user ${user.id}.`, `Review and approve it: ${appUrl()}/business.html?id=${encodeURIComponent(lid)}&from=admin`]));
+  if (status === 'pending') later(emails.admin('New listing to approve', [`"${c.name}" (${kind}, ${c.cat}) by user ${user.id}.`, `Review and approve it: ${reviewLink(lid)}`]));
   return { status: 201, body: { listing: await detail(await db.one(LSEL + ' where l.id = $1', [lid])) } };
+}
+
+/* ---------------- editing a listing ---------------- */
+/* What can change without an admin looking first: prices, the area (picked from our list) and taking things off.
+   Anything with new words or pictures waits, so nobody can get approved and then swap in something bad. */
+function instantPart(live, next) {
+  const out = Object.assign({}, live, { area: next.area });
+  const within = (a, b) => a.every(x => b.some(y => same(x, y)));
+  for (const k of ['meta', 'photo_ids']) if (within(next[k], live[k])) out[k] = next[k];
+  for (const k of ['policy', 'avatar_id', 'banner_id']) if (!next[k]) out[k] = null;
+  if (next.sections.every(s => live.sections.some(o => o.title === s.title && within(s.items, o.items || [])))) out.sections = next.sections;
+  /* prices, matched by item name (the 2nd "Fade" goes with the 2nd "Fade") */
+  const pool = {}, key = (g, i) => JSON.stringify([g.group || null, i.name]);
+  next.menu.forEach(g => g.items.forEach(i => (pool[key(g, i)] = pool[key(g, i)] || []).push(i.price)));
+  const priced = live.menu.map(g => ({ group: g.group || null, items: (g.items || []).map(i => { const p = (pool[key(g, i)] || []).shift(); return Object.assign({}, i, p ? { price: p } : {}); }) }));
+  out.menu = Object.values(pool).some(left => left.length) ? priced : next.menu; // something left over is a new item
+  return out;
+}
+/* A version of a listing the way the form and the admin page use it, with picture addresses. */
+async function formView(c) {
+  const ids = [c.avatar_id, c.banner_id, ...c.photo_ids].filter(Boolean), url = {};
+  if (ids.length) (await db.q('select id, url from uploads where id = any($1::text[])', [ids])).forEach(u => { url[u.id] = u.url; });
+  const pic = i => (i && url[i] ? { id: i, url: url[i] } : null);
+  return { name: c.name, cat: c.cat, sub: c.sub, area: c.area, desc: c.descr, meta: c.meta, contact: c.contact, menu: c.menu, policy: c.policy, sections: c.sections,
+    avatar: pic(c.avatar_id), banner: pic(c.banner_id), photos: c.photo_ids.map(pic).filter(Boolean) };
+}
+const EDITS = "l.status = 'live' and l.draft is not null and not (l.draft ? 'declined')"; // changes waiting for an admin
+const changesOf = l => (!l.draft ? null : l.draft.declined ? 'declined' : 'waiting');
+async function ownListing(lid, user) {
+  const l = await db.one('select * from listings where id = $1 and owner_id = $2', [str(lid, 80), user.id]);
+  need(l, 404, 'not_found', 'That listing does not exist.');
+  need(l.status !== 'removed', 403, 'forbidden', 'The Board took this page down, so it can’t be changed. Your dashboard says why.');
+  return l;
+}
+async function editView(l) {
+  const rs = await db.one('select count(*)::int as c, avg(rating)::float8 as avg from reviews where listing_id = $1', [l.id]);
+  return { id: l.id, kind: l.kind, status: l.status, rating: round1(n(rs.avg)), reviewCount: rs.c, review: approvalOn(), changes: changesOf(l),
+    live: await formView(contentOf(l)), draft: l.draft ? await formView(contentOf(l.draft)) : null };
+}
+async function saveListing(user, lid, b) {
+  const l = await ownListing(lid, user);
+  await sec.limit('listing-edit:' + user.id, 40, 3600, 'You’ve made a lot of changes. Try again in a while.');
+  const live = contentOf(l), next = await readListing(user, l.kind, b, [live.avatar_id, live.banner_id, ...live.photo_ids]);
+  let now = next, draft = null;
+  if (approvalOn() && l.status !== 'pending') {
+    now = instantPart(live, next);
+    if (!same(now, next)) draft = next;
+  }
+  const set = setContent(now, 5);
+  const ok = await db.one(`update listings set rev = $2, draft = $3::jsonb, ${set.sql} where id = $1 and rev is not distinct from $4 and status <> 'removed' returning id`,
+    [l.id, id('rv'), draft && JSON.stringify(draft), l.rev, ...set.args]);
+  need(ok, 409, 'conflict', 'This listing was changed somewhere else. Close this and open it again.');
+  audit('listing_edit', { user: user.id, listing: l.id, waiting: !!draft });
+  if (draft && changesOf(l) !== 'waiting') later(emails.admin('Changes to approve', [`The owner of "${l.name}" changed their page.`, `See what changed: ${reviewLink(l.id)}`]));
+  return { body: { status: l.status, waiting: !!draft } };
+}
+/* Hide: customers can't see it, reviews and chats are kept, and the owner can show it again.
+   A listing nobody has approved yet is deleted instead, so hiding can't be a way round approval. */
+async function hideListing(user, lid) {
+  const l = await ownListing(lid, user);
+  if (l.status === 'pending') {
+    const gone = await db.one("delete from listings l where id = $1 and status = 'pending' and not exists (select 1 from threads t where t.listing_id = l.id) returning id", [l.id]);
+    need(gone, 409, 'conflict', 'This listing can’t be deleted right now. Try again.');
+    audit('listing_delete', { user: user.id, listing: l.id });
+    return { body: { status: 'deleted' } };
+  }
+  await db.q("update listings set status = 'closed' where id = $1 and status = 'live'", [l.id]);
+  audit('listing_hide', { user: user.id, listing: l.id });
+  return { body: { status: 'closed' } };
+}
+async function showListing(user, lid) {
+  const l = await ownListing(lid, user);
+  need(l.status !== 'pending', 400, 'validation_failed', 'This listing is still waiting for approval.');
+  await db.q("update listings set status = 'live' where id = $1 and status = 'closed'", [l.id]);
+  audit('listing_show', { user: user.id, listing: l.id });
+  return { body: { status: 'live' } };
 }
 
 /* ---------------- uploads ---------------- */
@@ -330,6 +422,24 @@ async function msgs(tid, after) {
   return (await db.q('select * from messages where thread_id = $1 order by seq', [tid])).map(msgView);
 }
 
+/* Emails someone about a new message: once, until they've opened the chat again, and not while they have it open.
+   The email never includes the message, so it can't be used to send people anything. */
+async function mailMessage(t, to, fromName, listingName, listingId) {
+  /* to is one of two fixed words, never input */
+  const r = to === 'business' ? 'business' : 'client';
+  const go = await db.one(`update threads set ${r}_mailed_at = now() where id = $1
+      and (${r}_mailed_at is null or ${r}_mailed_at < ${r}_read_at)
+      and (${r}_here_at is null or ${r}_here_at < now() - interval '20 seconds') returning client_id`, [t.id]);
+  if (!go) return;
+  const u = r === 'business' ? await db.one('select u.* from users u join listings l on l.owner_id = u.id where l.id = $1', [listingId]) : await db.one('select * from users where id = $1', [go.client_id]);
+  if (!u || !u.email_messages || !(await quietLimit('msg-mail:' + u.id, 20, 3600))) return;
+  const link = `${appUrl()}/messages.html?` + new URLSearchParams(r === 'business' ? { t: t.id, as: 'b', l: listingId } : { t: t.id, as: 's' });
+  await emails.message(u.email, u.name, fromName, r === 'business' ? listingName : null, link);
+}
+/* Remembers that someone has the chat open (written at most every 10 seconds). */
+const hereNow = (tid, role) => { const r = role === 'business' ? 'business' : 'client';
+  return db.q(`update threads set ${r}_here_at = now() where id = $1 and (${r}_here_at is null or ${r}_here_at < now() - interval '10 seconds')`, [tid]); };
+
 async function openThread(user, b) {
   const l = await getListing(b.listingId, user);
   need(l.kind === 'services', 400, 'validation_failed', 'You can only message businesses.');
@@ -345,6 +455,7 @@ async function openThread(user, b) {
   if (text) {
     await addMsg(t.id, 'client', text); await bumpUnread(t.id, 'business');
     await db.q('update threads set client_typing_at = null, client_read_at = now() where id = $1', [t.id]);
+    later(mailMessage(t, 'business', user.name, l.name, l.id));
   }
   return { status: created ? 201 : 200, body: { thread: await threadView(t.id, 'client') } };
 }
@@ -387,7 +498,7 @@ async function dashboard(user) {
       avgResponseSeconds: gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
       unread: ts.reduce((s, t) => s + t.unread_business, 0), openChats: ts.length, appointments: appts.c },
     needsReply: tv.filter(t => t.unread > 0 || (t.lastMessage && t.lastMessage.from === 'client')).slice(0, 8),
-    listings: ls.map(l => Object.assign(summary(l), { avgResponseSeconds: resp.get(l.id) ?? null })),
+    listings: ls.map(l => Object.assign(summary(l), { changes: changesOf(l), avgResponseSeconds: resp.get(l.id) ?? null })),
     reviews: revs.slice(0, 5).map(r => ({ id: r.id, listingId: r.listing_id, listingName: r.listing_name, rating: r.rating, text: r.text, author: r.author, createdAt: iso(r.created_at) })) };
 }
 
@@ -569,6 +680,11 @@ route('GET', '/me/listings', async c => {
   const resp = await respTimes(ls.map(l => l.id));
   return { body: { items: ls.map(l => Object.assign(summary(l), { mine: true, avgResponseSeconds: resp.get(l.id) ?? null })) } };
 });
+/* The owner's side of one listing: read it into the form, save changes, hide it, show it again. */
+route('GET', '/me/listings/:id', async c => ({ body: await editView(await ownListing(c.p[0], auth(c.user))) }));
+route('POST', '/me/listings/:id', async c => saveListing(auth(c.user), c.p[0], c.b));
+route('POST', '/me/listings/:id/hide', async c => hideListing(auth(c.user), c.p[0]));
+route('POST', '/me/listings/:id/show', async c => showListing(auth(c.user), c.p[0]));
 route('POST', '/me/notices/seen', async c => {
   await db.q('update notices set seen_at = now() where user_id = $1 and seen_at is null', [auth(c.user).id]);
   return { status: 204 };
@@ -585,8 +701,8 @@ route('GET', '/unread', async c => {
   const r = await db.one(`select coalesce((select sum(unread_client) from threads where client_id = $1), 0)::int
                                + coalesce((select sum(t.unread_business) from threads t join listings l on l.id = t.listing_id where l.owner_id = $1), 0)::int as count`, [u.id]);
   const out = { count: r.count };
-  /* what's waiting for an admin: listings to approve and open reports */
-  if (isAdmin(u)) out.admin = await db.one("select (select count(*)::int from listings where status = 'pending') as listings, (select count(*)::int from reports) as reports");
+  /* what's waiting for an admin: listings and changes to approve, and open reports */
+  if (isAdmin(u)) out.admin = await db.one(`select (select count(*)::int from listings where status = 'pending') as listings, (select count(*)::int from listings l where ${EDITS}) as edits, (select count(*)::int from reports) as reports`);
   return { body: out };
 });
 route('GET', '/threads', async c => {
@@ -606,6 +722,7 @@ route('GET', '/threads/:id', async c => {
 });
 route('GET', '/threads/:id/messages', async c => {
   const { t, role } = await myThread(c.p[0], auth(c.user));
+  await hereNow(t.id, role);
   const st = await db.one(`select client_read_at, business_read_at,
       (client_typing_at > now() - interval '6 seconds') as client_typing,
       (business_typing_at > now() - interval '6 seconds') as business_typing from threads where id = $1`, [t.id]);
@@ -628,6 +745,7 @@ route('POST', '/threads/:id/messages', async c => {
   await db.q(role === 'business'
     ? 'update threads set business_typing_at = null, business_read_at = now(), unread_business = 0 where id = $1'
     : 'update threads set client_typing_at = null, client_read_at = now(), unread_client = 0 where id = $1', [t.id]);
+  later(role === 'business' ? mailMessage(t, 'client', t.listing_name, null, t.listing_id) : mailMessage(t, 'business', u.name, t.listing_name, t.listing_id));
   return { status: 201, body: { message: msgView(m) } };
 });
 route('POST', '/threads/:id/read', async c => {
@@ -681,6 +799,7 @@ route('GET', '/me/profile', async c => ({ body: await profile(auth(c.user), true
 route('POST', '/me/profile', async c => {
   const u = auth(c.user), b = c.b;
   const name = b.name === undefined ? u.name : str(b.name, 40), bio = b.bio === undefined ? u.bio : str(b.bio, 300);
+  const mail = typeof b.emailMessages === 'boolean' ? b.emailMessages : u.email_messages;
   if (!name) throw bad('Add your name.');
   if (LINKISH.test(name)) throw bad('Use just your name, without links or email addresses.');
   let avatarId = u.avatar_id;
@@ -688,7 +807,7 @@ route('POST', '/me/profile', async c => {
     avatarId = str(b.avatarId, 60) || null;
     if (avatarId && !(await ownedUploads([avatarId], u.id))) throw bad('Upload the picture again.');
   }
-  const nu = await db.one('update users set name = $2, bio = $3, avatar_id = $4 where id = $1 returning *', [u.id, name, bio, avatarId]);
+  const nu = await db.one('update users set name = $2, bio = $3, avatar_id = $4, email_messages = $5 where id = $1 returning *', [u.id, name, bio, avatarId, mail]);
   return { body: await profile(nu, true) };
 });
 /* Someone else's profile. Businesses' profiles are open to anyone logged in. A student's profile (with their late-fee record)
@@ -715,9 +834,9 @@ route('GET', '/me/export', async c => {
   const messages = threads.length ? await db.q('select id, thread_id, sender, text, created_at from messages where thread_id = any($1::text[]) order by seq', [threads.map(t => t.id)]) : [];
   const out = {
     exportedAt: new Date().toISOString(),
-    account: { id: u.id, name: u.name, email: u.email, type: u.type, bio: u.bio, createdAt: iso(u.created_at), emailConfirmedAt: iso(u.email_verified_at) },
+    account: { id: u.id, name: u.name, email: u.email, type: u.type, bio: u.bio, emailsAboutMessages: u.email_messages, createdAt: iso(u.created_at), emailConfirmedAt: iso(u.email_verified_at) },
     pictures: (await db.q('select id, purpose, url, created_at from uploads where owner_id = $1', [u.id])).map(x => ({ id: x.id, purpose: x.purpose, url: x.url, createdAt: iso(x.created_at) })),
-    listings: listings.map(l => ({ id: l.id, kind: l.kind, status: l.status, name: l.name, category: l.cat, type: l.sub, area: l.area, description: l.descr, details: l.meta, contact: l.contact, menu: l.menu, policy: l.policy, createdAt: iso(l.created_at) })),
+    listings: listings.map(l => ({ id: l.id, kind: l.kind, status: l.status, name: l.name, category: l.cat, type: l.sub, area: l.area, description: l.descr, details: l.meta, contact: l.contact, menu: l.menu, policy: l.policy, highlights: l.sections, changesNotLive: l.draft || undefined, createdAt: iso(l.created_at) })),
     reviewsYouWrote: (await db.q('select r.id, r.listing_id, l.name as listing_name, r.rating, r.text, r.created_at from reviews r join listings l on l.id = r.listing_id where r.user_id = $1', [u.id]))
       .map(r => ({ id: r.id, listingId: r.listing_id, listing: r.listing_name, rating: r.rating, text: r.text, createdAt: iso(r.created_at) })),
     conversations: threads.map(t => ({ id: t.id, listing: t.listing_name, youAre: t.client_id === u.id ? 'customer' : 'business', createdAt: iso(t.created_at),
@@ -752,8 +871,9 @@ const admin = user => { need(isAdmin(user), 404, 'not_found', 'No such endpoint.
 route('GET', '/admin/queue', async c => {
   admin(c.user);
   const pending = await db.q(LSEL + " where l.status = 'pending' order by l.created_at", []);
+  const edits = await db.q(LSEL + ` where ${EDITS} order by l.created_at`);
   const owners = {};
-  for (const id of [...new Set(pending.map(l => l.owner_id).filter(Boolean))]) {
+  for (const id of [...new Set(pending.concat(edits).map(l => l.owner_id).filter(Boolean))]) {
     const o = await db.one('select id, name, email from users where id = $1', [id]);
     if (o) owners[id] = { name: o.name, email: o.email };
   }
@@ -762,7 +882,8 @@ route('GET', '/admin/queue', async c => {
       left join users u on u.id = r.reporter_id order by r.created_at desc limit 50`);
   const live = await db.one("select count(*)::int as c from listings where status = 'live' and example = false");
   return { body: {
-    pending: pending.map(l => Object.assign(summary(l), { createdAt: iso(l.created_at), owner: owners[l.owner_id] || null })),
+    pending: pending.map(l => Object.assign(summary(l), { rev: l.rev, createdAt: iso(l.created_at), owner: owners[l.owner_id] || null })),
+    edits: edits.map(l => Object.assign(summary(l), { changed: changedIn(l), owner: owners[l.owner_id] || null })),
     reports: reports.map(r => ({ id: r.id, reason: r.reason, createdAt: iso(r.created_at), threadId: r.thread_id, listingId: r.listing_id, listingName: r.listing_name, reporterName: r.reporter_name })),
     liveCount: live.c
   } };
@@ -775,20 +896,23 @@ route('GET', '/admin/reports/:id', async c => {
   audit('admin_read_report', { user: c.user.id, report: c.p[0] });
   return { body: { messages: msgs.reverse().map(m => ({ from: m.sender, text: m.text, createdAt: iso(m.created_at) })) } };
 });
+/* Which parts of a listing the waiting changes touch. */
+const changedIn = l => Object.keys(CONTENT).filter(k => !same(contentOf(l)[k], contentOf(l.draft)[k])).map(k => ({ descr: 'desc', avatar_id: 'avatar', banner_id: 'banner', photo_ids: 'photos' }[k] || k));
 /* Everything on one listing plus who sent it, for the admin review page. */
 route('GET', '/admin/listings/:id', async c => {
   admin(c.user);
   const l = await getListing(c.p[0], c.user);
   const o = l.owner_id ? await db.one('select name, email from users where id = $1', [l.owner_id]) : null;
-  return { body: { listing: Object.assign(await detail(l), { createdAt: iso(l.created_at), owner: o ? { name: o.name, email: o.email } : null, notices: await noticesFor('n.listing_id', l.id) }) } };
+  const edit = changesOf(l) === 'waiting' ? { changed: changedIn(l), before: await formView(contentOf(l)), after: await formView(contentOf(l.draft)) } : null;
+  return { body: { listing: Object.assign(await detail(l), { rev: l.rev, edit, createdAt: iso(l.created_at), owner: o ? { name: o.name, email: o.email } : null, notices: await noticesFor('n.listing_id', l.id) }) } };
 });
-/* Every live or taken-down page, newest first, with a name / owner search. */
+/* Every live or taken-down page (taken down also lists ones their owner has hidden), newest first, with a name / owner search. */
 route('GET', '/admin/listings', async c => {
   admin(c.user);
   const status = c.q.status === 'removed' ? 'removed' : 'live', term = str(c.q.q, 80).toLowerCase();
   const rows = await db.q(`select x.*, o.name as o_name, o.email as o_email,
       (select count(*)::int from notices w where w.listing_id = x.id and w.kind = 'warning') as warnings
-    from (${LSEL} where l.status = $1) x left join users o on o.id = x.owner_id
+    from (${LSEL} where l.status = $1 or ($1 = 'removed' and l.status = 'closed')) x left join users o on o.id = x.owner_id
     where $2 = '' or position($2 in lower(x.name)) > 0 or position($2 in lower(coalesce(o.name, '') || ' ' || coalesce(o.email, ''))) > 0
     order by x.example, x.created_at desc limit 51`, [status, term]);
   return { body: { more: rows.length > 50, items: rows.slice(0, 50).map(l => Object.assign(summary(l), { createdAt: iso(l.created_at), warnings: l.warnings, owner: l.owner_id ? { name: l.o_name, email: l.o_email } : null })) } };
@@ -801,19 +925,39 @@ route('POST', '/admin/listings/:id/warn', async c => {
   audit('admin_warning', { user: u.id, listing: l.id });
   return { status: 201, body: { notices: await noticesFor('n.listing_id', l.id) } };
 });
+const CHANGED_SINCE = 'The owner changed this after you opened it. Look at the new version first.';
+/* Approve or turn down the changes an owner made to a page that is already live. */
+route('POST', '/admin/listings/:id/changes', async c => {
+  const u = admin(c.user), l = await getListing(c.p[0], c.user), approve = c.b.approve === true, reason = str(c.b.reason, 500);
+  need(changesOf(l) === 'waiting', 409, 'conflict', 'There are no changes waiting on this page.');
+  need(c.b.rev === l.rev, 409, 'conflict', CHANGED_SINCE);
+  if (!approve && !reason) throw bad('Give a reason. The owner will see it.');
+  /* turned down: the page stays as it was, and the owner keeps their version to fix and send again */
+  const set = approve ? setContent(contentOf(l.draft), 5) : { sql: '', args: [] };
+  const ok = await db.one(`update listings set rev = $2, draft = $3::jsonb${approve ? ', ' + set.sql : ''} where id = $1 and rev = $4 returning id`,
+    [l.id, id('rv'), approve ? null : JSON.stringify(Object.assign({}, l.draft, { declined: true })), l.rev, ...set.args]);
+  need(ok, 409, 'conflict', CHANGED_SINCE);
+  await notify(l, approve ? 'edit_approved' : 'edit_declined', approve ? '' : reason);
+  audit('admin_listing_changes', { user: u.id, listing: l.id, approve });
+  return { body: { id: l.id, approved: approve } };
+});
 route('POST', '/admin/listings/:id', async c => {
   const u = admin(c.user), lid = str(c.p[0], 80);
   const status = str(c.b.status, 10);
   need(['live', 'removed', 'pending'].includes(status), 400, 'validation_failed', 'status must be live, removed or pending.');
-  const l = await db.one('select id, name, owner_id, status from listings where id = $1', [lid]);
+  const l = await db.one('select id, name, owner_id, status, rev from listings where id = $1', [lid]);
   need(l, 404, 'not_found', 'That listing does not exist.');
   const reason = str(c.b.reason, 500), changed = l.status !== status;
   if (status === 'removed' && changed && !reason) throw bad('Give a reason. The owner will see it.');
-  const sets = ['status = $2'], args = [lid, status];
-  if (typeof c.b.promoted === 'boolean') { sets.push('promoted = $3'); args.push(c.b.promoted); }
-  await db.q(`update listings set ${sets.join(', ')} where id = $1`, args);
+  need(l.status !== 'closed' || status === 'removed', 400, 'validation_failed', 'The owner has hidden this page, so only they can show it again.');
+  /* rev: the version the admin was looking at. If the owner has changed it since, nothing is approved. */
+  need(c.b.rev === undefined || (c.b.rev || null) === l.rev, 409, 'conflict', CHANGED_SINCE);
+  const sets = ['status = $2'], args = [lid, status, l.rev, l.status];
+  if (typeof c.b.promoted === 'boolean') { sets.push('promoted = $5'); args.push(c.b.promoted); }
+  need(await db.one(`update listings set ${sets.join(', ')} where id = $1 and rev is not distinct from $3 and status = $4 returning id`, args), 409, 'conflict', CHANGED_SINCE);
   if (changed && status === 'removed') await notify(l, l.status === 'pending' ? 'declined' : 'takedown', reason);
   if (changed && status === 'live' && l.status === 'removed') await notify(l, 'restored', '');
+  if (changed && status === 'live' && l.status === 'pending') await notify(l, 'approved', '');
   audit('admin_listing_status', { user: u.id, listing: lid, status, promoted: c.b.promoted });
   return { body: { id: lid, status } };
 });
@@ -844,7 +988,7 @@ async function cleanUploads() {
   if (Math.random() > 0.02) return;
   const old = await db.q(`select id, url from uploads u where created_at < now() - interval '2 days'
       and not exists (select 1 from users where avatar_id = u.id)
-      and not exists (select 1 from listings l where l.avatar_id = u.id or l.banner_id = u.id or l.photo_ids ? u.id) limit 50`);
+      and not exists (select 1 from listings l where l.avatar_id = u.id or l.banner_id = u.id or l.photo_ids ? u.id or position(u.id in coalesce(l.draft::text, '')) > 0) limit 50`);
   if (!old.length) return;
   await db.q('delete from uploads where id = any($1::text[])', [old.map(x => x.id)]);
   await storage.remove(old.map(x => x.url));

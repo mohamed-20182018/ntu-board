@@ -164,6 +164,11 @@ const API = (() => {
     createListing: async b => (SB ? sbCreate(b) : (await post('/listings', b)).listing),
     isSupabase: !!SB,
     myListings: async () => (await get('/me/listings')).items,
+    /* the owner's side of one listing: { live, draft, changes: waiting|declined|null, status, review } */
+    myListing: id => get('/me/listings/' + encodeURIComponent(id)),
+    saveListing: (id, b) => post('/me/listings/' + encodeURIComponent(id), b),
+    hideListing: id => post('/me/listings/' + encodeURIComponent(id) + '/hide'),
+    showListing: id => post('/me/listings/' + encodeURIComponent(id) + '/show'),
     myProfile: () => get('/me/profile'),
     saveProfile: b => post('/me/profile', b),
     userProfile: id => get('/users/' + encodeURIComponent(id)),
@@ -179,7 +184,7 @@ const API = (() => {
     reviews: (id, o) => get('/listings/' + encodeURIComponent(id) + '/reviews', null, o),
     postReview: async (id, b) => (await post('/listings/' + encodeURIComponent(id) + '/reviews', b)).review,
 
-    unread: () => get('/unread'),   // { count, admin?: { listings, reports } }
+    unread: () => get('/unread'),   // { count, admin?: { listings, edits, reports } }
     threads: async (as, listingId) => (await get('/threads', { as, listingId })).items,
     openThread: async (listingId, text) => (await post('/threads', { listingId, text })).thread,
     thread: (id, as) => get('/threads/' + encodeURIComponent(id), { as }),
@@ -196,6 +201,7 @@ const API = (() => {
     adminQueue: () => get('/admin/queue'),
     adminListing: async id => (await get('/admin/listings/' + encodeURIComponent(id))).listing,
     adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
+    adminChanges: (id, b) => post('/admin/listings/' + encodeURIComponent(id) + '/changes', b),
     adminListings: params => get('/admin/listings', params),
     adminWarn: (id, text) => post('/admin/listings/' + encodeURIComponent(id) + '/warn', { text }),
     noticesSeen: () => post('/me/notices/seen'),

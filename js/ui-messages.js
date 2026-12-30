@@ -15,10 +15,10 @@ function refreshBadgeCount(n){
   const b=$('msg-badge');b.hidden=!M.unread;b.textContent=M.unread;
   $('open-msg').setAttribute('aria-label','Messages'+(M.unread?`, ${M.unread} unread`:''));
 }
-/* Admins: how many things are waiting (listings to approve + reports), as a number on the Admin tab,
+/* Admins: how many things are waiting (listings and changes to approve + reports), as a number on the Admin tab,
    plus a pop-up when there is something new. Closing it keeps it closed until the number goes up. */
 function adminBadge(a){
-  const n=a?a.listings+a.reports:0,b=$('admin-badge'),tab=$('open-admin');
+  const n=a?a.listings+(a.edits||0)+a.reports:0,b=$('admin-badge'),tab=$('open-admin');
   b.hidden=!n;b.textContent=n>99?'99+':n||'';
   if(n)tab.setAttribute('aria-label',`Admin, ${n} waiting`);else tab.removeAttribute('aria-label');
   /* the browser tab too: "(2) Discover | the Board" */
@@ -35,8 +35,8 @@ function adminBadge(a){
   }
   if(p.dataset.n===String(n))return;
   p.dataset.n=n;
-  const parts=[a.listings&&`${a.listings} listing${a.listings>1?'s':''} to approve`,a.reports&&`${a.reports} report${a.reports>1?'s':''} to read`].filter(Boolean);
-  p.innerHTML=`<div><b>${parts.join(' and ')}</b><a href="admin.html">Open Admin</a></div><button type="button" aria-label="Close">${X_ICON}</button>`;
+  const parts=[a.listings&&`${a.listings} listing${a.listings>1?'s':''} to approve`,a.edits&&`${a.edits} change${a.edits>1?'s':''} to approve`,a.reports&&`${a.reports} report${a.reports>1?'s':''} to read`].filter(Boolean);
+  p.innerHTML=`<div><b>${parts.join(', ')}</b><a href="admin.html">Open Admin</a></div><button type="button" aria-label="Close">${X_ICON}</button>`;
 }
 async function refreshBadge(){
   if(!USER){refreshBadgeCount(0);adminBadge(null);return}
@@ -173,7 +173,9 @@ function drawSignedOut(){
 /* Called by main.js once the session is known. Reads ?t=thread&as=b|s&l=listing from the address. */
 function initMessagesPage(){
   if(!mpage)return;
-  if(!USER){drawSignedOut();if(location.search)history.replaceState(null,'','messages.html');return}
+  /* logging out clears the chat from the address; opening a link from an email while logged out keeps it for after */
+  if(!USER){drawSignedOut();if(location.search&&M.was)history.replaceState(null,'','messages.html');return}
+  M.was=true;
   const p=new URLSearchParams(location.search);
   M.mode=p.get('as')==='b'||(!p.get('t')&&USER.type==='business')?'b':'s';
   if(M.mode==='b'&&USER.type!=='business')M.mode='s';

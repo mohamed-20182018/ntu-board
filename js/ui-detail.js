@@ -99,12 +99,13 @@ const FROM_ADMIN=BIZ_PAGE&&new URLSearchParams(location.search).get('from')==='a
 const adminView=it=>!!(BIZ_PAGE&&USER&&USER.admin&&(FROM_ADMIN||it.status!=='live'));
 function setBack(toAdmin){const b=document.querySelector('.backlink');if(b){b.href=toAdmin?'admin.html':'discover.html';b.textContent=toAdmin?'Back to Admin':'Back to Discover'}}
 function drawReview(){
-  const it=Object.assign({},dcur,dAdm||{}),o=it.owner,wait=it.status==='pending',down=it.status==='removed',ns=it.notices||[],hls=hlList(it);
+  const it=Object.assign({},dcur,dAdm||{}),o=it.owner,wait=it.status==='pending',down=it.status==='removed',shut=it.status==='closed',ed=it.edit,ns=it.notices||[],hls=hlList(it);
   const pic=(t,src)=>src?`<figure><img src="${esc(src)}" alt="${t}"><figcaption>${t}</figcaption></figure>`:`<figure class="none"><span>None added</span><figcaption>${t}</figcaption></figure>`;
   const row=(k,v)=>`<div><dt>${k}</dt><dd>${v||'<span class="hint">Not given</span>'}</dd></div>`;
   document.title='Review: '+it.name+' | the Board';
   dov.classList.add('review');delete dov.dataset.cat;
-  $('dbody').innerHTML=`<header class="rw-head"><span class="rw-tag${wait?'':down?' down':' live'}">${wait?'Waiting for approval':down?'Taken down':'Live on the Board'}</span><h2>${esc(it.name)}</h2><p class="hint">Admin review. Customers never see this page.</p></header>
+  $('dbody').innerHTML=`<header class="rw-head"><span class="rw-tag${wait||ed?'':down||shut?' down':' live'}">${ed?'Changes waiting for approval':wait?'Waiting for approval':down?'Taken down':shut?'Hidden by its owner':'Live on the Board'}</span><h2>${esc(it.name)}</h2><p class="hint">Admin review. Customers never see this page.</p></header>
+    ${ed?editDiff(ed)+'<h3 class="rw-now">The page as customers see it now</h3>':''}
     <div class="rw-grid">
       <section><h3>How it looks on Discover</h3><div class="rw-card" inert>${cardHTML(Object.assign({},it,{preview:true,noTag:true}))}</div></section>
       <section><h3>Details</h3><dl class="rw-dl">
@@ -116,16 +117,30 @@ function drawReview(){
     ${it.kind==='services'?`<section class="dsec"><h3>Price list</h3>${menuHTML(it)||'<p class="hint">No prices added.</p>'}</section>
     <section class="dsec"><h3>Highlights and policies</h3>${hls.length?hls.map(h=>`<div class="rw-hl">${h.slides.join('')}</div>`).join(''):'<p class="hint">None added.</p>'}</section>`:''}
     ${ns.length?`<section class="dsec"><h3>What the owner has been told</h3>${ns.map(n=>`<div class="ntc ${n.kind}"><b>${NOTICE[n.kind]}</b>${n.text?`<p>${esc(n.text)}</p>`:''}<small>${esc(relTime(n.createdAt))}${n.seen?' · Read':' · Not read yet'}</small></div>`).join('')}</section>`:''}
-    <div class="cartbar rw-bar" role="region" aria-label="Decision"><div><b>${wait?'Happy with this listing?':down?'Students can’t see this page.':'This page is live.'}</b></div>
+    <div class="cartbar rw-bar" role="region" aria-label="Decision"><div><b>${ed?'Happy with these changes?':wait?'Happy with this listing?':shut?'The owner has hidden this page.':down?'Students can’t see this page.':'This page is live.'}</b></div>
       ${o?'<button class="link" type="button" data-rw="warn">Send warning</button>':''}
-      ${wait?'<button class="link" type="button" data-rw="removed">Turn down</button><button class="btn" type="button" data-rw="live">Approve</button>'
+      ${ed?'<button class="link" type="button" data-rw="edit-no">Turn down</button><button class="btn" type="button" data-rw="edit-yes">Approve changes</button>':wait?'<button class="link" type="button" data-rw="removed">Turn down</button><button class="btn" type="button" data-rw="live">Approve</button>'
+        :shut?'<button class="btn" type="button" data-rw="removed">Take down</button>'
         :down?'<button class="btn" type="button" data-rw="live">Put back</button>'
         :`${it.kind==='services'?`<a class="link" href="${esc(bizUrl(it.id))}">Customer view</a>`:''}<button class="btn" type="button" data-rw="removed">Take down</button>`}</div>`;
+}
+/* What the owner changed, old next to new. Only the parts that are different. */
+const DIFF_NAMES={name:'Name',cat:'Category',sub:'Type of service',area:'Based in',desc:'Description',meta:'Where and when',contact:'Contact',menu:'Price list',policy:'Policy',sections:'Highlights',avatar:'Profile picture',banner:'Cover picture',photos:'Photos'};
+function editDiff(ed){
+  const imgs=a=>a.length?`<div class="df-pics">${a.map(p=>`<img src="${esc(p.url)}" alt="">`).join('')}</div>`:'';
+  const lines=a=>a.map(x=>`<div>${esc(x)}</div>`).join('');
+  const show={
+    meta:v=>esc((v.meta||[]).join(', ')),menu:v=>lines([].concat(...v.menu.map(g=>(g.group?[g.group+':']:[]).concat(g.items.map(i=>`${i.name} · ${i.price}`))))),
+    sections:v=>lines([].concat(...v.sections.map(s=>[s.title+':'].concat(s.items||[])))),
+    avatar:v=>imgs(v.avatar?[v.avatar]:[]),banner:v=>imgs(v.banner?[v.banner]:[]),photos:v=>imgs(v.photos)};
+  const cell=(k,v,t)=>`<div class="df-c"><small>${t}</small><div>${(show[k]?show[k](v):esc(v[k]||''))||'<span class="hint">Nothing</span>'}</div></div>`;
+  return `<section class="df"><h3>What the owner changed</h3>${ed.changed.map(k=>`<div class="df-r"><b>${DIFF_NAMES[k]||k}</b>${cell(k,ed.before,'Now')}${cell(k,ed.after,'New')}</div>`).join('')}</section>`;
 }
 const flash=m=>{try{sessionStorage.setItem('board.flash',m)}catch(_){}};
 /* Pop-up for admins: the reason for taking a page down, or a warning. The owner sees exactly what is typed here.
    act: 'removed' or 'warn'. onDone runs once the server has accepted it. */
 const NOTE_IDEAS={
+  edit:['The new name or description breaks the rules.','The new pictures aren’t suitable.','This looks like a different business. Please list it separately.'],
   warn:['Your prices or details look misleading.','Your description or pictures break the rules. Please change them.','Students say you missed appointments or didn’t reply.'],
   removed:['This doesn’t look like a real student business.','Your description or pictures break the rules.','What you offer isn’t allowed on the Board.','Students reported this page.']
 };
@@ -139,14 +154,14 @@ anov.innerHTML=`<form class="sheet" role="dialog" aria-modal="true" aria-labelle
 document.body.appendChild(anov);
 let anNow=null;
 function adminNote(it,act,btn,onDone){
-  const warn=act==='warn',wait=it.status==='pending',owned=!!(it.owner||it.ownerId);
+  const warn=act==='warn',edit=act==='edit',wait=it.status==='pending',owned=!!(it.owner||it.ownerId);
   anNow={it,act,btn,onDone};
-  $('an-title').textContent=(warn?'Warn ':wait?'Turn down ':'Take down ')+it.name;
-  $('an-sub').textContent=warn?'The page stays as it is. The owner gets this by email and on their dashboard.'
+  $('an-title').textContent=(edit?'Turn down changes to ':warn?'Warn ':wait?'Turn down ':'Take down ')+it.name;
+  $('an-sub').textContent=edit?'Their page stays as it is now. The owner gets your reason by email and on their dashboard, and can fix it and send it again.':warn?'The page stays as it is. The owner gets this by email and on their dashboard.'
     :(wait?'It won’t go on the Board.':'Students won’t be able to see it. You can put it back later.')+(owned?' The owner gets your reason by email and on their dashboard.':'');
   $('an-l').textContent=warn?'What do they need to fix?':'Reason';
   $('an-ideas').innerHTML=NOTE_IDEAS[act].map(t=>`<button type="button" class="chipbtn" data-idea>${esc(t)}</button>`).join('');
-  $('an-t').value='';$('an-e').hidden=true;$('an-go').textContent=warn?'Send warning':wait?'Turn down':'Take down';
+  $('an-t').value='';$('an-e').hidden=true;$('an-go').textContent=warn?'Send warning':wait||edit?'Turn down':'Take down';
   anov.hidden=false;$('an-title').focus();
 }
 function closeNote(){anov.hidden=true;if(anNow&&anNow.btn&&anNow.btn.isConnected)anNow.btn.focus()}
@@ -159,7 +174,7 @@ anov.querySelector('form').addEventListener('submit',async e=>{
   const {it,act,onDone}=anNow,text=$('an-t').value.trim(),er=$('an-e');
   if(!text){er.textContent=act==='warn'?'Write what they need to fix.':'Give a reason. The owner will see it.';er.hidden=false;$('an-t').focus();return}
   const done=busy($('an-go'),'Sending…');
-  try{act==='warn'?await API.adminWarn(it.id,text):await API.adminSetListing(it.id,{status:'removed',reason:text});done();closeNote();onDone()}
+  try{act==='edit'?await API.adminChanges(it.id,{approve:false,reason:text,rev:it.rev}):act==='warn'?await API.adminWarn(it.id,text):await API.adminSetListing(it.id,{status:'removed',reason:text});done();closeNote();onDone()}
   catch(err){done();er.textContent=errMsg(err);er.hidden=false}
 });
 document.addEventListener('keydown',e=>{
@@ -173,13 +188,15 @@ document.addEventListener('keydown',e=>{
 async function reviewDecide(b){
   const st=b.dataset.rw,was=dcur.status;
   if(st==='warn'){adminNote(dcur,'warn',b,()=>{say('Warning sent');loadDetail(dcur.id)});return}
+  if(st==='edit-no'){adminNote(Object.assign({},dcur,{rev:dAdm.rev}),'edit',b,()=>{flash(`Changes to ${dcur.name} were turned down.`);location.href='admin.html'});return}
   if(st==='removed'){adminNote(dcur,'removed',b,()=>{flash(`${dcur.name} ${was==='pending'?'was turned down':'was taken down'}.`);location.href='admin.html'});return}
   const done=busy(b,was==='removed'?'Putting back…':'Approving…');
   try{
-    await API.adminSetListing(dcur.id,{status:st});
-    flash(was==='removed'?`${dcur.name} is back on the Board.`:`${dcur.name} is approved and live.`);
+    if(st==='edit-yes')await API.adminChanges(dcur.id,{approve:true,rev:dAdm.rev});
+    else await API.adminSetListing(dcur.id,Object.assign({status:st},dAdm?{rev:dAdm.rev}:{}));
+    flash(st==='edit-yes'?`Changes to ${dcur.name} are live.`:was==='removed'?`${dcur.name} is back on the Board.`:`${dcur.name} is approved and live.`);
     location.href='admin.html';
-  }catch(e){done();say(errMsg(e))}
+  }catch(e){done();say(errMsg(e));if(e.status===409)loadDetail(dcur.id)}
 }
 function drawDetail(){
   /* don't flash the customer page at an admin while we're still checking who is logged in */
@@ -198,7 +215,7 @@ function drawDetail(){
     <div class="dprof tw">${avatar(it,104)}<div class="dinfo"><p class="dname">${esc(it.name)}</p><span class="svc">${esc(it.sub||it.cat)}</span></div></div>
     ${BIZ_PAGE&&USER&&USER.admin?`<p class="adm-link"><a href="${esc(bizUrl(it.id))}&from=admin">Admin: warn or take down</a></p>`:''}
     <div class="stat-line">${n?`<span>${stars(avg,16)} <b>${avg.toFixed(1)}</b> from ${n} review${n>1?'s':''}</span>`:'<span>No reviews yet</span>'}${it.kind==='services'?replyLine(it.avgResponseSeconds):''}${whereText(it)?`<span class="rtime">${PIN_ICON}${esc(whereText(it))}</span>`:''}</div>
-    ${own?`<p class="hint" style="margin:10px 0 0">This is your listing.${it.status==='pending'?' It’s waiting for approval, so only you can see it.':''}</p>`:`<button class="btn pink sm" type="button" data-dm="${esc(it.id)}" style="margin-top:12px">Message ${esc(it.name)}</button>`}
+    ${own?`<p class="hint" style="margin:10px 0 0">This is your listing.${it.status==='pending'?' It’s waiting for approval, so only you can see it.':it.status==='closed'?' It’s hidden, so only you can see it. You can show it again from your dashboard.':''}</p>${CAN_EDIT?`<button class="btn dark sm" type="button" data-edit="${esc(it.id)}" style="margin-top:12px">Edit listing</button>`:''}`:`<button class="btn pink sm" type="button" data-dm="${esc(it.id)}" style="margin-top:12px">Message ${esc(it.name)}</button>`}
     <p style="margin:12px 0 0">${esc(it.desc)}</p>
     <div class="meta" style="margin-top:10px">${(it.meta||[]).map(m=>`<span>${esc(m)}</span>`).join('')}</div>
     ${(it.photos||[]).length?`<div class="dphotos">${it.photos.map((p,i)=>`<button type="button" data-p="${i}" aria-label="View photo ${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>`:''}
@@ -263,6 +280,7 @@ if(dov)dov.addEventListener('click',e=>{
   const cb=e.target.closest('[data-cart]');if(cb){cartClick(cb);return}
   if(e.target.closest('#cart-x')){cart={};cartSave(dcur.id);drawCart();say('Basket emptied');return}
   const go=e.target.closest('#cart-go');if(go){cartSend(go);return}
+  const ed=e.target.closest('[data-edit]');if(ed){openEdit(ed.dataset.edit,ed);return}
   const rw=e.target.closest('[data-rw]');if(rw){reviewDecide(rw);return}
   const au=e.target.closest('[data-auth]');if(au){openAuth('up',refreshDetail,au);return}
   const dm=e.target.closest('[data-dm]');if(dm){startDM(dm.dataset.dm,dm);return}

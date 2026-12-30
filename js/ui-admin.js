@@ -6,7 +6,7 @@ function pageRow(l){
   const o=l.owner,src=l.avatar||pics(l)[0];
   return `<li class="adpage" data-pid="${esc(l.id)}">${avatar(Object.assign({},l,{avatar:src}),44)}<div class="grow"><b>${esc(l.name)}</b><small>${o?`${esc(o.name)} · ${esc(o.email)}`:'Example listing'}</small></div>
     ${l.warnings?`<span class="chip pending">${l.warnings} warning${l.warnings===1?'':'s'}</span>`:''}
-    <div class="adpage-act"><a class="link" href="${esc(bizUrl(l.id))}&from=admin">Review</a>${o?'<button class="link" type="button" data-pg="warn">Warn</button>':''}${AD.tab==='live'?'<button class="btn ghost sm" type="button" data-pg="removed">Take down</button>':'<button class="btn ghost sm" type="button" data-pg="live">Put back</button>'}</div></li>`;
+    <div class="adpage-act"><a class="link" href="${esc(bizUrl(l.id))}&from=admin">Review</a>${o?'<button class="link" type="button" data-pg="warn">Warn</button>':''}${l.status==='closed'?'<span class="chip">Hidden by owner</span>':AD.tab==='live'?'<button class="btn ghost sm" type="button" data-pg="removed">Take down</button>':'<button class="btn ghost sm" type="button" data-pg="live">Put back</button>'}</div></li>`;
 }
 function drawPages(){
   const el=$('ad-list');if(!el)return;
@@ -38,6 +38,14 @@ function adminRow(l){
     </div>
   </article>`;
 }
+function editRow(l){
+  const o=l.owner;
+  return `<article class="paper adrow" data-edit-id="${esc(l.id)}"><div class="adrow-main">
+      <span class="chip pending">Changes</span><h3>${esc(l.name)}</h3>
+      <p>The owner changed: ${esc(l.changed.map(k=>DIFF_NAMES[k]||k).join(', ').toLowerCase())}. The page stays as it was until you approve.</p>
+      ${o?`<p class="admeta">Account: ${esc(o.name)} (${esc(o.email)})</p>`:''}
+    </div><div class="adrow-act"><a class="btn pink sm" href="${esc(bizUrl(l.id))}&from=admin">See changes</a></div></article>`;
+}
 function reportRow(r){
   const msgs=AD.open[r.id];
   return `<article class="paper adrow" data-report="${esc(r.id)}">
@@ -59,8 +67,8 @@ function drawAdmin(){
   if(!USER.admin){el.innerHTML='<div class="paper adempty"><p>This page is for the people who run the Board.</p><a class="btn ghost" href="index.html">Back to the Board</a></div>';return}
   const q=AD.queue;
   if(!q){el.innerHTML='<div class="paper adempty"><p>Loading…</p></div>';return}
-  el.innerHTML=`<section aria-labelledby="ad-p"><h2 id="ad-p" class="adh">Waiting for approval <span class="adn">${q.pending.length}</span></h2>
-      ${q.pending.length?q.pending.map(adminRow).join(''):'<div class="paper adempty"><p>Nothing to approve. New listings appear here before anyone else can see them.</p></div>'}</section>
+  el.innerHTML=`<section aria-labelledby="ad-p"><h2 id="ad-p" class="adh">Waiting for approval <span class="adn">${q.pending.length+q.edits.length}</span></h2>
+      ${q.pending.length+q.edits.length?q.pending.map(adminRow).join('')+q.edits.map(editRow).join(''):'<div class="paper adempty"><p>Nothing to approve. New listings and changes to live ones appear here before anyone else can see them.</p></div>'}</section>
     <section aria-labelledby="ad-r"><h2 id="ad-r" class="adh">Reports <span class="adn">${q.reports.length}</span></h2>
       ${q.reports.length?q.reports.map(reportRow).join(''):'<div class="paper adempty"><p>No open reports.</p></div>'}</section>
     <section aria-labelledby="ad-l"><h2 id="ad-l" class="adh">All pages</h2>
@@ -102,8 +110,8 @@ if(document.body.dataset.page==='admin'){
       const row=a.closest('[data-id]'),id=row.dataset.id,st=a.dataset.ad;
       if(st==='removed'){const l=AD.queue.pending.find(x=>x.id===id);adminNote(l,'removed',a,()=>{AD.queue.pending=AD.queue.pending.filter(x=>x.id!==id);refreshBadge();drawAdmin();loadPages();say(l.name+' was turned down')});return}
       const done=busy(a);
-      try{await API.adminSetListing(id,{status:st});AD.queue.pending=AD.queue.pending.filter(l=>l.id!==id);if(st==='live')AD.queue.liveCount++;drawAdmin();loadPages();refreshBadge();say(st==='live'?'Approved. It’s live now.':'Removed')}
-      catch(err){done();say(errMsg(err))}
+      try{await API.adminSetListing(id,{status:st,rev:AD.queue.pending.find(l=>l.id===id).rev});AD.queue.pending=AD.queue.pending.filter(l=>l.id!==id);if(st==='live')AD.queue.liveCount++;drawAdmin();loadPages();refreshBadge();say(st==='live'?'Approved. It’s live now.':'Removed')}
+      catch(err){done();say(errMsg(err));if(err.status===409)loadAdmin()}
       return;
     }
     const pt=e.target.closest('[data-pt]');if(pt){AD.tab=pt.dataset.pt;AD.pages=null;drawPages();loadPages();return}

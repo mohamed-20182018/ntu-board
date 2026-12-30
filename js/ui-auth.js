@@ -80,7 +80,7 @@ function openAuth(mode,cb,btn){
   aMode=mode;afterAuth=cb||null;aOpener=btn||document.activeElement;
   aov.hidden=false;document.body.style.overflow='hidden';drawAuth();$('a-title').focus();
 }
-function closeAuth(){aov.hidden=true;if(dov.hidden&&mov.hidden&&ov.hidden)document.body.style.overflow='';if(aOpener&&aOpener.isConnected)aOpener.focus()}
+function closeAuth(){aov.hidden=true;if(ov.hidden)document.body.style.overflow='';if(aOpener&&aOpener.isConnected)aOpener.focus()}
 
 aov.addEventListener('click',e=>{
   if(e.target===aov||e.target.closest('#a-x')){closeAuth();return}
@@ -132,7 +132,7 @@ aov.addEventListener('submit',async e=>{
   }
   setUser(user);
   const cb=afterAuth;afterAuth=null;aOpener=$('auth-nav');
-  aov.hidden=true;if(dov.hidden&&mov.hidden)document.body.style.overflow='';
+  aov.hidden=true;if(ov.hidden)document.body.style.overflow='';
   say(up?'Welcome to the Board, '+user.name.split(' ')[0]:'Logged in');
   if(cb)cb();
   else if(up&&user.type==='business')openSheet({currentTarget:$('auth-nav')});
@@ -171,6 +171,6 @@ function askUpgrade(cb,btn){
 }
 async function doUpgrade(btn){
   const done=busy(btn,'Switching…');
-  try{const u=await API.upgrade();setUser(u);const cb=afterUpgrade;afterUpgrade=null;aov.hidden=true;if(dov.hidden&&mov.hidden)document.body.style.overflow='';say('You now have a business account');if(cb)cb()}
+  try{const u=await API.upgrade();setUser(u);const cb=afterUpgrade;afterUpgrade=null;aov.hidden=true;if(ov.hidden)document.body.style.overflow='';say('You now have a business account');if(cb)cb()}
   catch(e){done();const er=$('up-err');er.textContent=errMsg(e);er.hidden=false}
 }

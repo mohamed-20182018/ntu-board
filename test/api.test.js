@@ -718,3 +718,159 @@ test('admins can warn an owner, take a page down with a reason, and put it back'
     assert.equal((await boss.post('/admin/listings/svc_fade-theory/warn', { text: 'x' })).status, 400);
   } finally { delete process.env.ADMIN_EMAILS; }
 });
+
+/* ---------------- editing listings, hiding pages, message emails ---------------- */
+test('owners can edit: prices go live at once, new words wait for an admin, and only the version seen can be approved', async () => {
+  const boss = await newUser('student', 'Edit Admin'), biz = await newUser('business', 'Edit Owner'), other = await newUser('business', 'Nosy'), anyone = client();
+  process.env.ADMIN_EMAILS = boss.email; process.env.LISTING_APPROVAL = '1';
+  try {
+    const form = { kind: 'services', name: 'Edit Cuts', cat: 'Hair', sub: 'Barbers', desc: 'Fades', contact: '@edit', area: 'Lenton', meta: ['Evenings'], policy: 'Be on time',
+      menu: [{ items: [{ name: 'Fade', price: '20' }, { name: 'Line up', price: '8' }] }], sections: [{ title: 'Deposit', items: ['£5 to book', 'Refunded'] }] };
+    const lid = (await biz.post('/listings', form)).body.listing.id;
+    const save = (ch, c) => (c || biz).post('/me/listings/' + lid, Object.assign({}, form, ch));
+    const pub = async () => (await anyone.get('/listings/' + lid)).body.listing;
+    const adm = async () => (await boss.get('/admin/listings/' + lid)).body.listing;
+
+    /* only the owner */
+    for (const c of [other, anyone, boss]) {
+      const want = c === anyone ? 401 : 404;
+      assert.equal((await c.get('/me/listings/' + lid)).status, want);
+      assert.equal((await save({ name: 'Hacked' }, c)).status, want);
+      assert.equal((await c.post('/me/listings/' + lid + '/hide')).status, want);
+      assert.equal((await c.post('/me/listings/' + lid + '/show')).status, want);
+    }
+
+    /* while pending: edits just replace it, and an approval of the older version is refused */
+    const seen = (await adm()).rev;
+    assert.equal((await save({ desc: 'Fades and more' })).body.status, 'pending');
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'live', rev: seen })).status, 409);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 404);
+    assert.equal((await biz.post('/me/listings/' + lid + '/show')).status, 400, 'an owner cannot approve their own listing');
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'live', rev: (await adm()).rev })).status, 200);
+    assert.match(lastMail(biz.email, /live on the Board/).text, /approved/);
+    form.desc = 'Fades and more';
+
+    /* prices, area and removals: live straight away, nothing to approve */
+    let r = await save({ area: 'Beeston', policy: '', sections: [{ title: 'Deposit', items: ['£5 to book'] }], menu: [{ items: [{ name: 'Fade', price: '25' }] }] });
+    assert.deepEqual(r.body, { status: 'live', waiting: false });
+    let p = await pub();
+    assert.equal(p.menu[0].items[0].price, '£25'); assert.equal(p.menu[0].items.length, 1); assert.equal(p.area, 'Beeston'); assert.equal(p.policy, null);
+    assert.equal((await boss.get('/unread')).body.admin.edits, 0);
+    assert.equal((await save({ menu: [{ items: [{ name: 'Fade', price: 'free' }] }] })).status, 400);
+    Object.assign(form, { area: 'Beeston', policy: '', sections: [], menu: [{ items: [{ name: 'Fade', price: '25' }] }] });
+    await save({});
+
+    /* every kind of new wording waits; a price changed in the same save doesn't */
+    for (const ch of [{ name: 'Scam' }, { desc: 'Scam' }, { contact: '@scam' }, { sub: 'Scam' }, { cat: 'Nails' }, { meta: ['Scam'] }, { policy: 'Scam' }, { sections: [{ title: 'Scam', items: ['x'] }] },
+      { menu: [{ items: [{ name: 'Scam', price: '1' }] }] }, { menu: [{ items: [{ name: 'Fade', price: '25' }, { name: 'Fade', price: '1' }] }] }, { menu: [{ group: 'Scam', items: [{ name: 'Fade', price: '25' }] }] }]) {
+      const before = await pub();
+      assert.equal((await save(ch)).body.waiting, true, JSON.stringify(ch));
+      assert.deepEqual(await pub(), before, 'customers still see the old page: ' + JSON.stringify(ch));
+    }
+    await save({}); // back to what's live: nothing waiting
+    assert.equal((await boss.get('/unread')).body.admin.edits, 0);
+    await save({ name: 'New Name', menu: [{ items: [{ name: 'Fade', price: '30' }, { name: 'Beard', price: '10' }] }] });
+    p = await pub();
+    assert.equal(p.name, 'Edit Cuts'); assert.deepEqual(p.menu[0].items, [{ name: 'Fade', price: '£30' }]);
+    assert.equal(JSON.stringify(p).includes('New Name'), false, 'waiting changes never reach customers');
+    assert.equal((await boss.get('/unread')).body.admin.edits, 1);
+    assert.equal((await biz.get('/me/dashboard')).body.listings[0].changes, 'waiting');
+    let q = (await boss.get('/admin/queue')).body.edits; assert.equal(q[0].id, lid); assert.deepEqual(q[0].changed.sort(), ['menu', 'name']);
+
+    /* swapped after the admin looked: refused */
+    let v = await adm(); assert.equal(v.edit.after.name, 'New Name');
+    await save({ name: 'Swapped' });
+    assert.equal((await boss.post('/admin/listings/' + lid + '/changes', { approve: true, rev: v.rev })).status, 409);
+    assert.equal((await boss.post('/admin/listings/' + lid + '/changes', { approve: true })).status, 409);
+    assert.equal((await biz.post('/admin/listings/' + lid + '/changes', { approve: true, rev: v.rev })).status, 404);
+
+    /* turned down: reason needed, page unchanged, owner keeps their version */
+    v = await adm();
+    assert.equal((await boss.post('/admin/listings/' + lid + '/changes', { approve: false, rev: v.rev })).status, 400);
+    assert.equal((await boss.post('/admin/listings/' + lid + '/changes', { approve: false, rev: v.rev, reason: 'Silly name' })).status, 200);
+    assert.match(lastMail(biz.email, /weren't approved/).text, /Silly name/);
+    assert.equal((await pub()).name, 'Edit Cuts');
+    const mine = (await biz.get('/me/listings/' + lid)).body;
+    assert.equal(mine.changes, 'declined'); assert.equal(mine.draft.name, 'Swapped');
+    assert.equal((await boss.get('/unread')).body.admin.edits, 0);
+
+    /* fixed and approved */
+    await save({ name: 'Better Name' }); v = await adm();
+    assert.equal((await boss.post('/admin/listings/' + lid + '/changes', { approve: true, rev: v.rev })).status, 200);
+    assert.equal((await pub()).name, 'Better Name'); form.name = 'Better Name';
+    assert.ok(lastMail(biz.email, /Better Name|Edit Cuts are live|are live/));
+
+    /* hide and show again; a page the Board took down can't be brought back or edited by its owner */
+    assert.equal((await biz.post('/me/listings/' + lid + '/hide')).body.status, 'closed');
+    assert.equal((await anyone.get('/listings/' + lid)).status, 404);
+    assert.ok(!(await anyone.get('/listings?kind=services&q=better')).body.items.length);
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'live' })).status, 400);
+    assert.equal((await boss.get('/admin/listings?status=removed&q=better')).body.items[0].status, 'closed');
+    assert.equal((await biz.post('/me/listings/' + lid + '/show')).body.status, 'live');
+    assert.equal((await anyone.get('/listings/' + lid)).status, 200);
+    await boss.post('/admin/listings/' + lid, { status: 'removed', reason: 'x' });
+    assert.equal((await biz.post('/me/listings/' + lid + '/show')).status, 403);
+    assert.equal((await biz.post('/me/listings/' + lid + '/hide')).status, 403);
+    assert.equal((await save({})).status, 403);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 404);
+
+    /* a listing that was never approved can be deleted by its owner */
+    const l2 = (await biz.post('/listings', form)).body.listing.id;
+    assert.equal((await biz.post('/me/listings/' + l2 + '/hide')).body.status, 'deleted');
+    assert.equal((await boss.get('/admin/listings/' + l2)).status, 404);
+  } finally { delete process.env.ADMIN_EMAILS; delete process.env.LISTING_APPROVAL; }
+});
+
+test('new pictures wait for an admin, are not cleaned up while they wait, and must be your own', async () => {
+  const biz = await newUser('business', 'Picture Owner'), other = await newUser('business', 'Picture Other');
+  process.env.LISTING_APPROVAL = '1';
+  try {
+    const form = { kind: 'services', name: 'Pic Cuts', cat: 'Hair', desc: 'x', contact: '@x', area: 'Lenton' };
+    const lid = (await biz.post('/listings', form)).body.listing.id;
+    await db.q("update listings set status = 'live' where id = $1", [lid]);
+    for (const [i, o] of [['up_wait1', biz], ['up_other1', other]]) await db.q("insert into uploads (id, owner_id, purpose, url, created_at) values ($1, $2, 'photo', $3, now() - interval '5 days')", [i, o.user.id, '/x/' + i + '.webp']);
+    assert.equal((await biz.post('/me/listings/' + lid, Object.assign({ photoIds: ['up_other1'] }, form))).status, 400);
+    assert.equal((await biz.post('/me/listings/' + lid, Object.assign({ photoIds: ['up_wait1'], bannerId: 'up_wait1' }, form))).body.waiting, true);
+    const l = (await biz.get('/listings/' + lid)).body.listing;
+    assert.deepEqual(l.photos, []); assert.equal(l.banner, null);
+    const rnd = Math.random; Math.random = () => 0;
+    try { await biz.get('/meta'); for (let i = 0; i < 40 && await db.one("select 1 from uploads where id = 'up_other1'"); i++) await new Promise(r => setTimeout(r, 25)); } finally { Math.random = rnd; }
+    assert.ok(!(await db.one("select 1 from uploads where id = 'up_other1'")), 'unused pictures are still cleaned up');
+    assert.ok(await db.one("select 1 from uploads where id = 'up_wait1'"), 'a waiting picture is kept');
+  } finally { delete process.env.LISTING_APPROVAL; }
+});
+
+test('new messages are emailed once until read, never while the chat is open, and can be switched off', async () => {
+  const biz = await newUser('business', 'Mail Owner'), stu = await newUser('student', 'Mail Student');
+  const lid = (await biz.post('/listings', { kind: 'services', name: 'Mail Cuts', cat: 'Hair', desc: 'x', contact: '@x', area: 'Lenton' })).body.listing.id;
+  const count = c => outbox.filter(m => m.to === c.email && /New message/.test(m.subject)).length;
+  const settle = () => new Promise(r => setTimeout(r, 120));
+  const th = (await stu.post('/threads', { listingId: lid })).body.thread.id;
+  await settle(); assert.equal(count(biz), 0, 'opening a chat without writing sends nothing');
+  await stu.post(`/threads/${th}/messages`, { text: 'secret words http://bad.example' }); await settle();
+  assert.equal(count(biz), 1);
+  const m = lastMail(biz.email, /New message about Mail Cuts/);
+  assert.match(m.text, /Mail Student sent you/); assert.ok(!/secret|bad\.example/.test(m.text + m.html), 'never includes what was written');
+  assert.ok(m.text.includes(`messages.html?t=${th}&as=b&l=${lid}`));
+  await stu.post(`/threads/${th}/messages`, { text: 'hello?' }); await settle();
+  assert.equal(count(biz), 1, 'one email until they read it');
+  assert.equal(count(stu), 0, 'the sender gets nothing');
+
+  /* the business reads and replies: the student is emailed; the business has the chat open, so isn't */
+  await biz.post(`/threads/${th}/read`); await biz.get(`/threads/${th}/messages`);
+  await biz.post(`/threads/${th}/messages`, { text: 'Hi' }); await settle();
+  assert.equal(count(stu), 1); assert.match(lastMail(stu.email, /New message from Mail Cuts/).text, /as=s/);
+  await stu.post(`/threads/${th}/messages`, { text: 'Friday?' }); await settle();
+  assert.equal(count(biz), 1, 'not while the chat is open');
+  await db.q("update threads set business_here_at = now() - interval '1 minute' where id = $1", [th]);
+  await stu.post(`/threads/${th}/messages`, { text: 'Or Saturday?' }); await settle();
+  assert.equal(count(biz), 2, 'emailed again once they have read and left');
+
+  /* switched off */
+  assert.equal((await biz.get('/auth/me')).body.user.emailMessages, true);
+  const pr = await biz.post('/me/profile', { emailMessages: false });
+  assert.equal(pr.body.user.emailMessages, false); assert.equal(pr.body.user.name, 'Mail Owner');
+  await biz.post(`/threads/${th}/read`); await db.q("update threads set business_here_at = null where id = $1", [th]);
+  await stu.post(`/threads/${th}/messages`, { text: 'Hello' }); await settle();
+  assert.equal(count(biz), 2);
+});

@@ -66,11 +66,21 @@ const emails = {
       warning: [`A warning about ${listing}`, `The people who run the Board have sent you a warning about "${listing}". Your page is still up.`],
       takedown: [`${listing} was taken down`, `"${listing}" was taken down from the Board, so students can't see it any more.`],
       declined: [`${listing} wasn't approved`, `"${listing}" wasn't approved, so it won't show on the Board.`],
+      approved: [`${listing} is live on the Board`, `"${listing}" has been approved. Students can find it now.`],
+      edit_approved: [`Your changes to ${listing} are live`, `Your changes to "${listing}" have been approved, so students can see them now.`],
+      edit_declined: [`Your changes to ${listing} weren't approved`, `Your changes to "${listing}" weren't approved, so your page stays as it was. Open your dashboard to fix them and send them again.`],
       restored: [`${listing} is back on the Board`, `"${listing}" is back on the Board and students can see it again.`]
     }[kind];
     return send({ to, subject,
       text: `Hi ${name},\n\n${line}${text ? `\n\nWhat they said:\n${text}` : ''}\n\nThe rules: ${rules}`,
       html: layout(subject, `Hi ${esc(name)}, ${esc(line)}${text ? `<br><br><b>What they said:</b><br>${esc(text).replace(/\n/g, '<br>')}` : ''}`, rules, 'Read the rules', 'You got this because you listed a business or society on the Board.') });
+  },
+  /* A new message is waiting. listing: only when the reader is the business. Says who it's from, never what it says. */
+  message: (to, name, from, listing, link) => {
+    const line = `${from} sent you a message on the Board${listing ? ` about "${listing}"` : ''}.`;
+    return send({ to, subject: listing ? `New message about ${listing}` : `New message from ${from}`,
+      text: `Hi ${name},\n\n${line}\n\nRead it and reply: ${link}\n\nYou won't get another email about this chat until you've opened it. To turn these emails off, go to your profile on the Board and press Edit profile.`,
+      html: layout('You have a new message', `Hi ${esc(name)}, ${esc(line)}`, link, 'Read and reply', "You won't get another email about this chat until you've opened it. To turn these emails off, go to your profile on the Board and press Edit profile.") });
   },
   /* To the site owner (ADMIN_EMAIL) when someone reports a conversation or adds a listing that needs approval. */
   admin: (subject, lines) => process.env.ADMIN_EMAIL ? send({ to: process.env.ADMIN_EMAIL, subject: '[the Board] ' + subject,

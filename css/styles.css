@@ -1707,3 +1707,19 @@ a.sticker.has-ph{padding-right:78px;min-height:104px}
 .dash-role.biz{max-width:none;margin:12px 0 0;padding:4px 10px;overflow:visible}
 #an-ideas{margin-bottom:18px}
 body:has(.nav.open) #adm-pop{display:none} /* the open phone menu already shows the number */
+/* editing a listing */
+.ednote{margin:14px 0;padding:12px 14px;border-radius:6px;background:var(--note-y);color:#2B2621!important}
+.ednote .link{color:#2B2621}
+.ntc.edit_declined{background:var(--note-p)}.ntc.approved,.ntc.edit_approved{background:var(--note-g)}
+.lrow{flex-wrap:wrap}
+.lrow-act{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.drow .lrow-ch{margin-left:auto;color:var(--muted)}
+/* admin: what an owner changed */
+.df{margin-top:28px}.df h3,.rw-now{font-size:19px;margin:0 0 6px}.rw-now{margin-top:44px}
+.df-r{display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.df-c{overflow-wrap:anywhere}.df-c small{display:block;color:var(--muted);margin-bottom:4px}
+.df-c+.df-c{padding:10px 12px;margin:-10px 0;border-radius:6px;background:var(--note-g);color:#2B2621}.df-c+.df-c small,.df-c+.df-c .hint{color:#4A5A50}
+.df-pics{display:flex;flex-wrap:wrap;gap:8px}.df-pics img{height:90px;max-width:100%;border-radius:4px;object-fit:cover}
+@media(max-width:640px){.df-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.df-r>b{grid-column:1/-1}}
+.adrow .chip+h3{margin-top:10px}
+@media(max-width:640px){.rw-bar{flex-direction:row;flex-wrap:wrap;gap:8px 18px}.rw-bar>div,.rw-bar>.btn{flex:1 0 100%}.rw-bar .link{padding-inline:0}}

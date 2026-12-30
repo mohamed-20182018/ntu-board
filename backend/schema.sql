@@ -156,3 +156,18 @@ create table if not exists rate_limits (
   window_start timestamptz not null default now(),
   count        integer not null default 0
 );
+
+-- Editing listings, hiding a page, and emails about new messages.
+-- draft: the owner's changes waiting for an admin ({..., declined: true} once turned down). rev changes on every save,
+-- so an admin can only approve the exact version they looked at.
+alter table listings add column if not exists draft jsonb;
+alter table listings add column if not exists rev text;
+alter table listings drop constraint if exists listings_status_check;
+alter table listings add constraint listings_status_check check (status in ('live', 'pending', 'removed', 'closed'));
+alter table notices drop constraint if exists notices_kind_check;
+alter table notices add constraint notices_kind_check check (kind in ('warning', 'takedown', 'declined', 'restored', 'approved', 'edit_approved', 'edit_declined'));
+alter table users add column if not exists email_messages boolean not null default true;
+alter table threads add column if not exists client_here_at timestamptz;
+alter table threads add column if not exists business_here_at timestamptz;
+alter table threads add column if not exists client_mailed_at timestamptz;
+alter table threads add column if not exists business_mailed_at timestamptz;

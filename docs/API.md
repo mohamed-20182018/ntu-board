@@ -273,3 +273,14 @@ Only accounts in `ADMIN_EMAILS`; everyone else gets 404.
 - `POST /admin/listings/:id/warn` body `{ "text": "max 500 chars" }` warns the owner. The page stays up.
 
 The owner is told by email and in `notices` on `GET /me/dashboard`. `GET /auth/me` has `notices` (unread count) until `POST /me/notices/seen`.
+
+### Owners: editing and hiding a listing
+Only the listing's owner; everyone else gets 404. A page the Board took down answers 403.
+- `GET /me/listings/:id` returns `{ id, kind, status, review, changes, live, draft }`. `live` and `draft` are in the shape the form uses. `changes` is `waiting`, `declined` or null.
+- `POST /me/listings/:id` takes the same body as `POST /listings` and returns `{ status, waiting }`. With `LISTING_APPROVAL=1`, prices, area and removals on a live page show at once; anything with new words or pictures waits in `listings.draft` for an admin.
+- `POST /me/listings/:id/hide` hides a live page (status `closed`), or deletes one that was never approved. `POST /me/listings/:id/show` brings a hidden page back.
+
+Admins: `GET /admin/queue` has `edits`, `GET /admin/listings/:id` has `rev` and `edit: { changed, before, after }`, and `POST /admin/listings/:id/changes` takes `{ approve, rev, reason }`. `rev` changes on every save, so approving a version the admin hasn't seen answers 409. `reason` is required to turn changes down.
+
+### Emails about new messages
+Sent once per chat until the reader opens it, never while they have it open, and never with the message's text. `POST /me/profile { "emailMessages": false }` switches them off.
