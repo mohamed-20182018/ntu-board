@@ -1609,3 +1609,57 @@ a.sticker.has-ph{padding-right:78px;min-height:104px}
 /* Dark mode: the selected Student services / Societies tab kept a dark background with dark text. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lane[aria-selected="true"]{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}}
 :root[data-theme="dark"] .lane[aria-selected="true"]{background:var(--btn-main);color:var(--btn-main-ink);border-color:var(--btn-main)}
+
+/* ===== Price list with a basket (business page) ===== */
+.biz{overflow:clip}
+.shop-row{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--rule)}
+.shop-n{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.shop-row>b{font-variant-numeric:tabular-nums}
+.shop-add{min-width:104px}
+.qty{display:grid;grid-template-columns:36px 32px 36px;align-items:center;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.qty button{width:36px;height:36px;border:1px solid rgba(43,38,33,.35);border-radius:8px;background:rgba(255,255,255,.6);color:var(--ink);font:700 18px/1 inherit;cursor:pointer}
+.qty button:disabled{opacity:.4;cursor:default}
+.qty button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.cartbar{position:sticky;bottom:14px;z-index:5;display:flex;align-items:center;gap:16px;margin-top:28px;padding:14px 18px;border-radius:12px;background:#3A2A1E;color:#FBF3E6;box-shadow:0 10px 24px -10px rgba(0,0,0,.6)}
+.cartbar[hidden]{display:none}
+.cartbar>div{flex:1;min-width:0}
+.cartbar small{display:block;font-size:13px;color:#DCCDB8}
+.cartbar .link{color:#FBF3E6}
+.cartbar .btn{background:#FBF3E6!important;color:#2B2621!important;border-color:#FBF3E6!important;text-decoration:none}
+@media (max-width:520px){.cartbar{flex-wrap:wrap;gap:8px 14px}.cartbar>div{flex-basis:100%}.cartbar .btn{flex:1}}
+
+/* ===== Listing form: price rows and highlights ===== */
+.prow,.hrow-t{display:flex;align-items:center;gap:8px;margin-top:8px}
+.prow .p-n,.hrow-t input{flex:1;min-width:0}
+.p-p{position:relative;flex:0 0 108px}
+.p-p>span{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.p-p input[type=text]{width:100%;padding-left:30px}
+.p-x{flex:none;width:36px;height:36px;border:0;border-radius:8px;background:none;color:var(--muted);font:400 24px/1 inherit;cursor:pointer}
+.p-x:hover{color:var(--ink)}
+.p-x:focus-visible{outline:3px solid var(--pink);outline-offset:1px}
+#p-add{display:block;margin-top:6px}
+.hrow+.hrow{margin-top:18px}
+.hrow textarea{margin-top:8px}
+.hl-add{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hl-add[hidden]{display:none}
+
+/* ===== Admin review page: plain paper, facts first, so it can't be mistaken for the customer page ===== */
+.biz.review{padding-top:36px}
+.rw-head h2{font-size:clamp(26px,3.4vw,36px);margin:12px 0 4px}
+.rw-tag{display:inline-block;padding:5px 12px;border-radius:4px;background:var(--note-y);color:#2B2621;font-weight:700;font-size:14px}
+.rw-tag.live{background:var(--note-g)}
+.rw-grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;margin-top:28px}
+.rw-grid h3{font-size:19px;margin:0 0 14px}
+.rw-dl{margin:0}
+.rw-dl>div{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.rw-dl dt{color:var(--muted)}
+.rw-dl dd{margin:0;overflow-wrap:anywhere}
+.rw-pics{display:flex;flex-wrap:wrap;gap:16px}
+.rw-pics figure{margin:0}
+.rw-pics img,.rw-pics .none span{display:grid;place-items:center;height:150px;min-width:150px;max-width:100%;object-fit:cover;border-radius:6px}
+.rw-pics .none span{border:1.5px dashed color-mix(in srgb,var(--ink) 40%,transparent);color:var(--muted);font-size:14px}
+.rw-pics figcaption{margin-top:6px;font-size:14px;color:var(--muted)}
+.rw-hl{padding:12px 0;border-bottom:1px solid var(--rule)}
+.rw-hl p,.rw-hl h3{margin:0 0 4px;font-size:16px;font-family:inherit;color:var(--ink)}
+.rw-hl .st-k{color:var(--muted);font-size:14px}
+@media (max-width:760px){.rw-grid{grid-template-columns:1fr;gap:28px}}

@@ -33,7 +33,7 @@ const API = (() => {
   /* ---------- Supabase listings ---------- */
   const SB_SUBS = { Hair: ['Barbers', 'Braids'], Nails: ['Gel & BIAB', 'Acrylics', 'Nail art'], Lashes: [], Food: ['Cakes & bakes', 'Meal prep', 'Hot meals', 'Snacks'], Photography: ['Grad shoots', 'Portraits', 'Events'] };
   const SUB_TO_CAT = {}; Object.keys(SB_SUBS).forEach(c => SB_SUBS[c].forEach(s => { SUB_TO_CAT[s] = c; }));
-  const SB_AREAS = ['City centre', 'Lenton', 'Radford', 'Beeston', 'West Bridgford', 'Sneinton', 'Online'];
+  const SB_AREAS = ["City centre", "Arboretum", "Arnold", "Aspley", "Basford", "Beeston", "Bestwood", "Bilborough", "Bingham", "Bramcote", "Bulwell", "Carlton", "Carrington", "Chilwell", "Clifton", "Dunkirk", "Forest Fields", "Gedling", "Hucknall", "Hyson Green", "Lace Market", "Lenton", "Long Eaton", "Mapperley", "Netherfield", "Radcliffe on Trent", "Radford", "Ruddington", "Sherwood", "Sneinton", "Southwell", "St Ann's", "Stapleford", "The Meadows", "The Park", "Toton", "West Bridgford", "Wilford", "Wollaton", "Elsewhere in Notts", "Online"];
   const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   function rowToListing(kind, r) {
     const base = { id: (kind === 'services' ? 'sb_b_' : 'sb_s_') + r.id, kind, status: 'live', external: true, example: false, ownerId: 'u_supabase',
@@ -194,6 +194,7 @@ const API = (() => {
 
     /* admin only (the server answers 404 to everyone else) */
     adminQueue: () => get('/admin/queue'),
+    adminListing: async id => (await get('/admin/listings/' + encodeURIComponent(id))).listing,
     adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
     adminReport: id => get('/admin/reports/' + encodeURIComponent(id)),
     adminCloseReport: id => post('/admin/reports/' + encodeURIComponent(id) + '/close'),

@@ -149,9 +149,9 @@ Returns `{ "items": [ListingSummary], "total": 19, "facets": { "subs": { "Barber
 ```json
 { "kind": "services", "name": "...", "cat": "Hair", "sub": "Barbers", "desc": "...", "meta": ["City centre"],
   "contact": "@x", "area": "Lenton", "menu": [ { "group": null, "items": [ { "name": "Fade", "price": "£25" } ] } ],
-  "policy": "...", "avatarId": "up_1", "bannerId": "up_4", "photoIds": ["up_2", "up_3"] }
+  "policy": "...", "sections": [ { "title": "Deposit", "items": ["£5 to book"] } ], "avatarId": "up_1", "bannerId": "up_4", "photoIds": ["up_2", "up_3"] }
 ```
-Required: `kind`, `name`, `cat`, `desc`, `contact`, and `area` for services. `kind: "official"` should be limited to staff accounts (your call; the demo allows anyone). Max 4 photos. `avatarId`/`bannerId`/`photoIds` are ids from `/uploads` owned by the caller. Returns `201 { listing }` with `status: "pending"` if you moderate, or `"live"`. The front end shows "submitted for review" for `pending`.
+Required: `kind`, `name`, `cat`, `desc`, `contact`, and `area` for services. `kind: "official"` should be limited to staff accounts (your call; the demo allows anyone). Max 4 photos. Every menu item needs a plain price (`£25`, `25` or `12.50`). `sections` are extra highlights (up to 6, up to 6 lines each). `avatarId`/`bannerId`/`photoIds` are ids from `/uploads` owned by the caller. Returns `201 { listing }` with `status: "pending"` if you moderate, or `"live"`. The front end shows "submitted for review" for `pending`.
 
 `GET /me/listings` (auth) returns `{ "items": [ListingSummary + avgResponseSeconds] }`, the listings the user owns including pending ones.
 

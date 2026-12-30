@@ -35,6 +35,8 @@
   /* restore the session if there is a saved token */
   let restored=false;
   if(API.hasToken()){try{setUser(await API.me());restored=true}catch(_){}}
+  AUTH_READY=true;
+  if(!restored&&typeof refreshDetail==='function')refreshDetail();
   if(!restored&&typeof initMessagesPage==='function')initMessagesPage();
   if(!restored&&typeof loadProfile==='function')loadProfile();
   /* links in emails (index.html#login) open the login form */

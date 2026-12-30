@@ -7,7 +7,7 @@ function rkScore(x){
   return `${stars(x.rating,13)} <b>${x.rating.toFixed(1)}</b> <span>from ${x.reviewCount} review${x.reviewCount===1?'':'s'}</span>`;
 }
 function rkPhoto(x,cls){
-  const c=CAT[x.cat]||CAT.Other,src=x.avatar||(x.photos||[])[0];
+  const c=CAT[x.cat]||CAT.Other,src=x.avatar||pics(x)[0];
   return `<span class="${cls}" aria-hidden="true">${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:`<b style="background:${c.c}">${esc(initials(x.name))}</b>`}</span>`;
 }
 function rkPodium(x){

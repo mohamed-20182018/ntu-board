@@ -2,7 +2,7 @@
    Only accounts in ADMIN_EMAILS see anything; the server checks this on every request. */
 const AD={queue:null,open:{},ex:null};
 function adminRow(l){
-  const o=l.owner,ph=l.photos||[];
+  const o=l.owner,ph=pics(l);
   return `<article class="paper adrow" data-id="${esc(l.id)}">
     <div class="adrow-main">
       <h3>${esc(l.name)}</h3>
@@ -12,7 +12,7 @@ function adminRow(l){
       ${ph.length?`<div class="adphotos">${ph.map(p=>`<img src="${esc(p)}" alt="" loading="lazy">`).join('')}</div>`:''}
     </div>
     <div class="adrow-act">
-      <a class="btn ghost sm" href="${esc(bizUrl(l.id))}" target="_blank" rel="noopener">Preview</a>
+      <a class="btn ghost sm" href="${esc(bizUrl(l.id))}&from=admin">Review</a>
       <button class="btn pink sm" type="button" data-ad="live">Approve</button>
       <button class="btn ghost sm" type="button" data-ad="removed">Remove</button>
     </div>
@@ -57,7 +57,9 @@ async function loadAdmin(){
   if(document.body.dataset.page!=='admin')return;
   AD.queue=null;drawAdmin();
   if(!USER||!USER.admin)return;
-  try{const [q,ex]=await Promise.all([API.adminQueue(),API.adminExamples()]);AD.queue=q;AD.ex=ex.count;drawAdmin()}
+  try{const [q,ex]=await Promise.all([API.adminQueue(),API.adminExamples()]);AD.queue=q;AD.ex=ex.count;drawAdmin();
+    let f=null;try{f=sessionStorage.getItem('board.flash');sessionStorage.removeItem('board.flash')}catch(_){}
+    if(f)say(f)}
   catch(e){$('admin').innerHTML=`<div class="paper adempty" role="alert"><p>${esc(errMsg(e))}</p><button class="btn ghost" type="button" data-ad-retry>Try again</button></div>`}
 }
 if(document.body.dataset.page==='admin'){

@@ -17,8 +17,17 @@
     official: ['University', 'Students’ union']
   };
   /* Areas a business can pick, with a rough centre point. A real backend would geocode a postcode instead. */
-  const AREAS = { 'City centre': [52.9540, -1.1550], 'Lenton': [52.9440, -1.1830], 'Radford': [52.9560, -1.1800], 'Beeston': [52.9260, -1.2150],
-    'West Bridgford': [52.9300, -1.1300], 'Sneinton': [52.9530, -1.1300], 'Online': null };
+  const AREAS = {
+    "City centre": [52.954, -1.155], "Arboretum": [52.962, -1.156], "Arnold": [53.005, -1.127], "Aspley": [52.97, -1.195], "Basford": [52.978, -1.172],
+    "Beeston": [52.926, -1.215], "Bestwood": [52.996, -1.164], "Bilborough": [52.965, -1.224], "Bingham": [52.952, -0.953], "Bramcote": [52.938, -1.242],
+    "Bulwell": [53.0, -1.196], "Carlton": [52.967, -1.089], "Carrington": [52.974, -1.152], "Chilwell": [52.918, -1.233], "Clifton": [52.907, -1.187],
+    "Dunkirk": [52.939, -1.179], "Forest Fields": [52.968, -1.166], "Gedling": [52.975, -1.08], "Hucknall": [53.038, -1.204], "Hyson Green": [52.964, -1.171],
+    "Lace Market": [52.9515, -1.1435], "Lenton": [52.944, -1.183], "Long Eaton": [52.898, -1.271], "Mapperley": [52.984, -1.123], "Netherfield": [52.961, -1.068],
+    "Radcliffe on Trent": [52.947, -1.04], "Radford": [52.956, -1.18], "Ruddington": [52.892, -1.15], "Sherwood": [52.981, -1.15], "Sneinton": [52.953, -1.13],
+    "Southwell": [53.078, -0.955], "St Ann's": [52.961, -1.137], "Stapleford": [52.93, -1.274], "The Meadows": [52.94, -1.148], "The Park": [52.95, -1.163],
+    "Toton": [52.909, -1.261], "West Bridgford": [52.93, -1.13], "Wilford": [52.927, -1.159], "Wollaton": [52.953, -1.219], "Elsewhere in Notts": null,
+    "Online": null
+  };
   const km = (a, b) => { const r = x => x * Math.PI / 180, dLat = r(b[0] - a[0]), dLng = r(b[1] - a[1]); const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLng / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
   const IMG_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   const MAX_UPLOAD = 5 * 1024 * 1024;
@@ -348,7 +357,7 @@
       const area = str(b.area, 40);
       if (kind === 'services' && !(area in AREAS)) throw bad('Choose your area, or Online.');
       const l = { id: 'lst_' + rid('').slice(1), area: kind === 'services' ? area : null, bannerId: b.bannerId || null, kind, name, cat, sub: kind === 'services' ? str(b.sub, 40) || null : null, desc, meta, contact, menu, policy: str(b.policy, 400) || null,
-        sections: [], avatarId: b.avatarId || null, photoIds, ownerId: user.id, status: 'live', example: false, createdAt: new Date().toISOString() };
+        sections: (Array.isArray(b.sections) ? b.sections : []).slice(0, 6).map(x => ({ title: str(x && x.title, 30), items: ((x && x.items) || []).map(t => str(t, 200)).filter(Boolean).slice(0, 6) })).filter(x => x.title && x.items.length), avatarId: b.avatarId || null, photoIds, ownerId: user.id, status: 'live', example: false, createdAt: new Date().toISOString() };
       this.s.listings.unshift(l); this._changed();
       return { status: 201, body: { listing: this._detail(l) } };
     }

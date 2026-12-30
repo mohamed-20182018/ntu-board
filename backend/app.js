@@ -7,12 +7,12 @@
  * - Errors return { error: { code, message } } and never a stack trace.
  */
 const db = require('./db');
-const { HttpError, bad, need, str, has, LINKISH, id, token, sha256, EMAIL_RE, CATS, AREAS, km, coord, int, iso } = require('./util');
+const { HttpError, bad, need, str, has, LINKISH, id, token, sha256, EMAIL_RE, CATS, AREAS, km, price, coord, int, iso } = require('./util');
 const { jsonBody, fileBody, checkOrigin, clientIp, floodCheck, send } = require('./http');
 const { checkHuman, siteKey } = require('./human');
 const { audit } = require('./security');
 const sec = require('./security');
-const { emails } = require('./email');
+const { emails, appUrl } = require('./email');
 const storage = require('./storage');
 
 /* Work that should finish after the reply has gone (sending email), so how long a reply takes
@@ -77,7 +77,7 @@ function summary(l) {
   const from = l.kind === 'services' ? fromPrice(l) : null;
   return { id: l.id, kind: l.kind, area: l.area || null, name: l.name, cat: l.cat, sub: l.sub || null, desc: l.descr, meta: l.meta || [], contact: l.contact,
     avatar: l.avatar_url || null, banner: l.banner_url || null, photos: l.photo_urls || [],
-    from: from == null ? null : 'From £' + from, rating: round1(n(l.review_avg)), reviewCount: l.review_count || 0,
+    from: from == null ? null : 'From £' + (Number.isInteger(from) ? from : from.toFixed(2)), rating: round1(n(l.review_avg)), reviewCount: l.review_count || 0,
     status: l.status, example: !!l.example, promoted: !!l.promoted };
 }
 async function summaries(rows) { return rows.map(summary); }
@@ -203,8 +203,14 @@ async function createListing(user, b) {
   const meta = (Array.isArray(b.meta) ? b.meta : []).map(x => str(x, 60)).filter(Boolean).slice(0, 6);
   const menu = (Array.isArray(b.menu) ? b.menu : []).slice(0, 6).map(g => ({
     group: g && g.group ? str(g.group, 40) || null : null,
-    items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 30).map(i => ({ name: str(i && i.name, 80), price: str(i && i.price, 30) })).filter(i => i.name)
+    items: (Array.isArray(g && g.items) ? g.items : []).slice(0, 30).map(i => ({ name: str(i && i.name, 80), price: price(i && i.price) })).filter(i => i.name)
   })).filter(g => g.items.length);
+  /* customers add these to a basket and see a total, so every item needs a real price */
+  const unpriced = [].concat(...menu.map(g => g.items)).find(i => !i.price);
+  if (unpriced) throw bad(`Add a price in pounds for "${unpriced.name}", like 25 or 12.50.`);
+  const sections = (Array.isArray(b.sections) ? b.sections : []).slice(0, 6).map(x => ({
+    title: str(x && x.title, 30), items: (Array.isArray(x && x.items) ? x.items : []).map(t => str(t, 200)).filter(Boolean).slice(0, 6)
+  })).filter(x => x.title && x.items.length);
   const photoIds = (Array.isArray(b.photoIds) ? b.photoIds : []).map(x => str(x, 60)).filter(Boolean).slice(0, 4);
   const avatarId = str(b.avatarId, 60) || null, bannerId = str(b.bannerId, 60) || null;
   if (!(await ownedUploads([...photoIds, avatarId, bannerId], user.id))) throw bad('One of your pictures is missing. Upload it again.');
@@ -212,12 +218,12 @@ async function createListing(user, b) {
   if (kind === 'services' && !Object.prototype.hasOwnProperty.call(AREAS, area)) throw bad('Choose your area, or Online.');
   const status = ['1', 'on', 'true'].includes(String(process.env.LISTING_APPROVAL || '').toLowerCase()) ? 'pending' : 'live';
   const lid = id('lst');
-  await db.q(`insert into listings (id, kind, owner_id, status, name, cat, sub, area, descr, meta, contact, menu, policy, avatar_id, banner_id, photo_ids)
-              values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14, $15, $16::jsonb)`,
+  await db.q(`insert into listings (id, kind, owner_id, status, name, cat, sub, area, descr, meta, contact, menu, policy, avatar_id, banner_id, photo_ids, sections)
+              values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, $13, $14, $15, $16::jsonb, $17::jsonb)`,
     [lid, kind, user.id, status, name, cat, kind === 'services' ? str(b.sub, 40) || null : null, kind === 'services' ? area : null, desc,
-      JSON.stringify(meta), contact, JSON.stringify(menu), str(b.policy, 400) || null, avatarId, bannerId, JSON.stringify(photoIds)]);
+      JSON.stringify(meta), contact, JSON.stringify(menu), str(b.policy, 400) || null, avatarId, bannerId, JSON.stringify(photoIds), JSON.stringify(sections)]);
   audit('listing_create', { user: user.id, listing: lid, status });
-  if (status === 'pending') later(emails.admin('New listing to approve', [`"${name}" (${kind}, ${cat}) by user ${user.id}.`, `Listing id: ${lid}`, 'Approve it by setting status to live in the database (see docs/SECURITY.md).']));
+  if (status === 'pending') later(emails.admin('New listing to approve', [`"${name}" (${kind}, ${cat}) by user ${user.id}.`, `Review and approve it: ${appUrl()}/business.html?id=${encodeURIComponent(lid)}&from=admin`]));
   return { status: 201, body: { listing: await detail(await db.one(LSEL + ' where l.id = $1', [lid])) } };
 }
 
@@ -747,6 +753,13 @@ route('GET', '/admin/reports/:id', async c => {
   const msgs = await db.q(`select m.sender, m.text, m.created_at from messages m where m.thread_id = $1 order by m.seq desc limit 40`, [r.thread_id]);
   audit('admin_read_report', { user: c.user.id, report: c.p[0] });
   return { body: { messages: msgs.reverse().map(m => ({ from: m.sender, text: m.text, createdAt: iso(m.created_at) })) } };
+});
+/* Everything on one listing plus who sent it, for the admin review page. */
+route('GET', '/admin/listings/:id', async c => {
+  admin(c.user);
+  const l = await getListing(c.p[0], c.user);
+  const o = l.owner_id ? await db.one('select name, email from users where id = $1', [l.owner_id]) : null;
+  return { body: { listing: Object.assign(await detail(l), { createdAt: iso(l.created_at), owner: o ? { name: o.name, email: o.email } : null }) } };
 });
 route('POST', '/admin/listings/:id', async c => {
   const u = admin(c.user), lid = str(c.p[0], 80);

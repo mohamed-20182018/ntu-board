@@ -603,3 +603,65 @@ test('admins can add and remove the example businesses on a real database; nobod
     assert.equal((await adminUser.post('/admin/examples', { action: 'nope' })).status, 400);
   } finally { delete process.env.ADMIN_EMAILS; }
 });
+
+/* ---------------- front-end rules checked here too ---------------- */
+/* Loads js/ui-core.js and the Discover card from js/ui-browse.js without a browser. */
+function frontEnd() {
+  const fs = require('fs'), path = require('path'), vm = require('vm');
+  const read = f => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8');
+  const browse = read('ui-browse.js');
+  const fn = n => { const s = browse.indexOf('function ' + n + '('); assert.ok(s >= 0, n + ' exists'); return browse.slice(s, browse.indexOf('\n}', s) + 2); };
+  const ctx = vm.createContext({ console, localStorage: { getItem: () => null } });
+  vm.runInContext(read('ui-core.js') + '\nconst headFor=()=>({bg:"",icon:""});const bizUrl=id=>id;\n' + fn('cardHTML') + '\nglobalThis.out={AREAS,cardHTML,pics};', ctx);
+  return ctx.out;
+}
+
+test('a listing with only a cover picture shows it on its card', () => {
+  const { cardHTML, pics } = frontEnd();
+  const it = { id: 'a', kind: 'services', name: 'Fadez', cat: 'Hair', desc: 'x', contact: '@x', meta: [], photos: [], banner: 'https://pics.test/cover.webp', rating: null, reviewCount: 0 };
+  assert.match(cardHTML(it), /<img src="https:\/\/pics\.test\/cover\.webp"/);
+  assert.match(cardHTML(Object.assign({}, it, { banner: null, photos: ['p1.webp'] })), /<img src="p1\.webp"/);
+  assert.equal(pics(Object.assign({}, it, { photos: [it.banner, 'p2.webp'] })).length, 2, 'the same picture is not repeated');
+  assert.doesNotMatch(cardHTML(Object.assign({}, it, { banner: null })), /has-photo/);
+});
+
+test('the area list is the same in the form, the backend and the demo', () => {
+  const { AREAS } = require('../backend/util'), names = Object.keys(AREAS);
+  assert.deepEqual([...frontEnd().AREAS], names);
+  assert.ok(names.length > 30);
+  for (const [k, at] of Object.entries(AREAS)) if (at) assert.ok(at[0] > 52.7 && at[0] < 53.3 && at[1] > -1.5 && at[1] < -0.7, k + ' is near Nottingham');
+  const mock = require('fs').readFileSync(require('path').join(__dirname, '../js/mock-backend.js'), 'utf8');
+  const sb = require('fs').readFileSync(require('path').join(__dirname, '../js/api.js'), 'utf8');
+  for (const k of names) { assert.ok(mock.includes(JSON.stringify(k)), k + ' in mock'); assert.ok(sb.includes(JSON.stringify(k)), k + ' in api.js'); }
+});
+
+test('price list items need a real price, and highlights are saved', async () => {
+  const biz = await newUser('business');
+  const base = { kind: 'services', name: 'Priced', cat: 'Hair', desc: 'x', contact: '@x', area: 'Sherwood' };
+  const menu = price => [{ group: null, items: [{ name: 'Fade', price }] }];
+  for (const p of ['', 'ask me', '£10 or so', '-5']) assert.equal((await biz.post('/listings', Object.assign({}, base, { menu: menu(p) }))).status, 400, 'refused: ' + p);
+  const r = await biz.post('/listings', Object.assign({}, base, { menu: menu('5.5'), policy: 'Be on time',
+    sections: [{ title: 'Deposit', items: ['£5 to book', ''] }, { title: 'Empty', items: [] }, { title: '', items: ['x'] }, null] }));
+  assert.equal(r.status, 201);
+  assert.equal(r.body.listing.menu[0].items[0].price, '£5.50');
+  assert.equal(r.body.listing.from, 'From £5.50');
+  assert.equal(r.body.listing.policy, 'Be on time');
+  assert.deepEqual(r.body.listing.sections, [{ title: 'Deposit', items: ['£5 to book'] }]);
+});
+
+test('the admin review page gets the owner and everything on the listing; nobody else does', async () => {
+  process.env.LISTING_APPROVAL = '1';
+  const boss = await newUser('student', 'Review Admin');
+  process.env.ADMIN_EMAILS = boss.email;
+  try {
+    const biz = await newUser('business', 'Review Owner');
+    const lid = (await biz.post('/listings', { kind: 'services', name: 'To review', cat: 'Hair', desc: 'x', contact: '@x', area: 'Online', policy: 'Be nice' })).body.listing.id;
+    const r = await boss.get('/admin/listings/' + lid);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.listing.status, 'pending'); assert.equal(r.body.listing.policy, 'Be nice');
+    assert.equal(r.body.listing.owner.email, biz.email); assert.ok(r.body.listing.createdAt);
+    assert.equal((await biz.get('/admin/listings/' + lid)).status, 404);
+    assert.equal((await client().get('/admin/listings/' + lid)).status, 404);
+    assert.equal((await biz.get('/listings/' + lid)).body.listing.owner, undefined, 'emails stay on the admin route');
+  } finally { delete process.env.LISTING_APPROVAL; delete process.env.ADMIN_EMAILS; }
+});

@@ -64,8 +64,8 @@ function headFor(it){
   return {bg:'var(--sky)',icon:ICONS.bell};
 }
 function cardHTML(it){
-  const h=headFor(it),ph=it.photos||[],kind=it.kind;
-  const tag=it.preview?'Your preview':it.example?'Example':'';
+  const h=headFor(it),ph=pics(it),kind=it.kind;
+  const tag=it.noTag?'':it.preview?'Your preview':it.example?'Example':'';
   const tagEl=tag?`<span class="ex">${tag}</span>`:'';
   const head=ph.length
     ?`<div class="card-head has-photo"><button class="shot" type="button" data-lb="${esc(it.id)}" aria-label="View ${ph.length} photo${ph.length>1?'s':''} of ${esc(it.name)}"><img src="${esc(ph[0])}" alt="" decoding="async" loading="lazy"></button>${ph.length>1?`<span class="pc">1/${ph.length}</span>`:''}${tagEl}</div>`
@@ -170,7 +170,7 @@ async function loadHomeCats(){
     try{
       const items=((await API.listings({kind:'services',category:cat,sort:'top',limit:3})).items||[]);
       if(!items.length){ol.innerHTML=`<li class="slip empty-slip">Nobody yet. <button class="link" type="button" data-open-register>List yours</button></li>`;return}
-      ol.innerHTML=items.map(x=>{const ph=(x.photos||[])[0];return `<li><a class="slip" href="${esc(bizUrl(x.id))}">
+      ol.innerHTML=items.map(x=>{const ph=pics(x)[0];return `<li><a class="slip" href="${esc(bizUrl(x.id))}">
         <span class="slip-ph" style="background:${(CAT[x.cat]||CAT.Other).c}">${ph?`<img src="${esc(ph)}" alt="" loading="lazy" decoding="async">`:svg(ICONS[(CAT[x.cat]||CAT.Other).i],18,1.8)}</span>
         <span class="slip-t"><b>${esc(x.name)}</b><span>${x.reviewCount&&x.rating!=null?`${stars(x.rating,11)} ${x.rating.toFixed(1)}`:'New'}${x.from?` · ${esc(x.from.replace(/^From/,'from'))}`:''}</span></span></a></li>`}).join('')
         +`<li><a class="slip-all" href="discover.html?cat=${encodeURIComponent(cat)}">See all ${esc(cat.toLowerCase())}</a></li>`;
@@ -192,5 +192,5 @@ grid.addEventListener('click',e=>{
   }
   const d=e.target.closest('[data-detail]');if(d){openDetail(d.dataset.detail,d);return}
   const s=e.target.closest('.shot');
-  if(s){const it=B.items.find(x=>x.id===s.dataset.lb);if(it&&it.photos)lbOpen(it.photos,s)}
+  if(s){const it=B.items.find(x=>x.id===s.dataset.lb);if(it)lbOpen(pics(it),s)}
 });

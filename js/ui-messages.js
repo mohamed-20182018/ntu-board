@@ -160,11 +160,12 @@ function initMessagesPage(){
   drawMsg(true);
   loadThreads().then(()=>{if(M.cur)loadChat(M.cur)});
 }
-async function startDM(listingId,btn,prefill){
+/* onOpen runs once the conversation exists (the basket empties itself then, not before). */
+async function startDM(listingId,btn,prefill,onOpen){
   requireLogin(async()=>{
     const done=busy(btn&&btn.matches('.btn')?btn:null);
     try{
-      const t=await API.openThread(listingId);
+      const t=await API.openThread(listingId);if(onOpen)onOpen();
       if(!mpage){
         try{if(prefill)sessionStorage.setItem('board.draft',prefill)}catch(_){}
         location.href=msgUrl(t.id,'s');return;
