@@ -15,9 +15,32 @@ function refreshBadgeCount(n){
   const b=$('msg-badge');b.hidden=!M.unread;b.textContent=M.unread;
   $('open-msg').setAttribute('aria-label','Messages'+(M.unread?`, ${M.unread} unread`:''));
 }
+/* Admins: how many things are waiting (listings to approve + reports), as a number on the Admin tab,
+   plus a pop-up when there is something new. Closing it keeps it closed until the number goes up. */
+function adminBadge(a){
+  const n=a?a.listings+a.reports:0,b=$('admin-badge'),tab=$('open-admin');
+  b.hidden=!n;b.textContent=n>99?'99+':n||'';
+  if(n)tab.setAttribute('aria-label',`Admin, ${n} waiting`);else tab.removeAttribute('aria-label');
+  /* the browser tab too: "(2) Discover | the Board" */
+  const title=document.title.replace(/^\(\d+\+?\) /,''),want=(n?`(${b.textContent}) `:'')+title;if(document.title!==want)document.title=want;
+  let seen=0;try{seen=+sessionStorage.getItem('board.admseen')||0}catch(_){}
+  const keep=v=>{try{sessionStorage.setItem('board.admseen',v)}catch(_){}};
+  let p=$('adm-pop');
+  if(!n||document.body.dataset.page==='admin'){keep(n);if(p)p.remove();return}
+  if(n<seen)keep(n);
+  if(n<=seen&&!p)return;
+  if(!p){
+    p=document.createElement('div');p.id='adm-pop';p.setAttribute('role','status');document.body.appendChild(p);
+    p.addEventListener('click',e=>{if(e.target.closest('button')){keep(p.dataset.n);p.remove()}});
+  }
+  if(p.dataset.n===String(n))return;
+  p.dataset.n=n;
+  const parts=[a.listings&&`${a.listings} listing${a.listings>1?'s':''} to approve`,a.reports&&`${a.reports} report${a.reports>1?'s':''} to read`].filter(Boolean);
+  p.innerHTML=`<div><b>${parts.join(' and ')}</b><a href="admin.html">Open Admin</a></div><button type="button" aria-label="Close">${X_ICON}</button>`;
+}
 async function refreshBadge(){
-  if(!USER){refreshBadgeCount(0);return}
-  try{refreshBadgeCount(await API.unread())}catch(_){}
+  if(!USER){refreshBadgeCount(0);adminBadge(null);return}
+  try{const r=await API.unread();refreshBadgeCount(r.count);adminBadge(r.admin)}catch(_){}
 }
 function closeMsgIfOpen(){M.owns=[];M.own=null;M.th=[];M.cur=null;M.curT=null;M.msgs=[];refreshBadgeCount(0);if(mpage)drawSignedOut()}
 

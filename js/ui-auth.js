@@ -5,12 +5,14 @@ aov.className='overlay';aov.hidden=true;aov.style.zIndex=70;
 aov.innerHTML='<div class="sheet" id="asheet" role="dialog" aria-modal="true" aria-labelledby="a-title"></div>';
 document.body.appendChild(aov);
 
+/* new notices from the Board (warnings, take-downs) */
+function dashBadge(n){const b=$('dash-badge');b.hidden=!n;b.textContent=n||'';$('open-dash').setAttribute('aria-label','Dashboard'+(n?`, ${n} new notice${n>1?'s':''}`:''))}
 function renderAuth(){
   $('auth-nav').innerHTML=USER
     ?`<a class="me" href="profile.html" title="Your profile"${document.body.dataset.page==='profile'&&!location.search.includes('u=')?' aria-current="page"':''}>${avatar({name:USER.name,cat:'Other',avatar:USER.avatar},28)}<span>${esc(USER.name.split(' ')[0])}</span></a><button class="navbtn" type="button" data-auth="out">Log out</button>`
     :`<button class="navbtn" type="button" data-auth="in">Log in</button><button class="btn" type="button" data-auth="up">Sign up</button>`;
 }
-function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;$('open-admin').hidden=!(u&&u.admin);if(typeof loadAdmin==='function')loadAdmin();if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile();if(typeof refreshDetail==='function')refreshDetail()}
+function setUser(u){USER=u;renderAuth();$('open-dash').hidden=!u;dashBadge(u&&u.notices);$('open-admin').hidden=!(u&&u.admin);if(typeof loadAdmin==='function')loadAdmin();if(typeof refreshBadge==='function')refreshBadge();if(typeof initMessagesPage==='function')initMessagesPage();if(typeof loadProfile==='function')loadProfile();if(typeof refreshDetail==='function')refreshDetail()}
 
 function drawAuth(msg,keep){
   keep=keep||{};

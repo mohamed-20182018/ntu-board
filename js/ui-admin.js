@@ -1,6 +1,26 @@
-/* Admin page (admin.html): approve or remove listings that are waiting, and read reports.
+/* Admin page (admin.html): approve or turn down new listings, read reports, warn owners and take pages down.
    Only accounts in ADMIN_EMAILS see anything; the server checks this on every request. */
-const AD={queue:null,open:{},ex:null};
+const AD={queue:null,open:{},ex:null,pages:null,tab:'live',q:'',seq:0};
+/* All pages: live or taken down, with search. Kept in its own box so typing in the search doesn't redraw it. */
+function pageRow(l){
+  const o=l.owner,src=l.avatar||pics(l)[0];
+  return `<li class="adpage" data-pid="${esc(l.id)}">${avatar(Object.assign({},l,{avatar:src}),44)}<div class="grow"><b>${esc(l.name)}</b><small>${o?`${esc(o.name)} · ${esc(o.email)}`:'Example listing'}</small></div>
+    ${l.warnings?`<span class="chip pending">${l.warnings} warning${l.warnings===1?'':'s'}</span>`:''}
+    <div class="adpage-act"><a class="link" href="${esc(bizUrl(l.id))}&from=admin">Review</a>${o?'<button class="link" type="button" data-pg="warn">Warn</button>':''}${AD.tab==='live'?'<button class="btn ghost sm" type="button" data-pg="removed">Take down</button>':'<button class="btn ghost sm" type="button" data-pg="live">Put back</button>'}</div></li>`;
+}
+function drawPages(){
+  const el=$('ad-list');if(!el)return;
+  document.querySelectorAll('[data-pt]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pt===AD.tab));
+  const p=AD.pages;
+  el.innerHTML=!p?'<p class="admeta">Loading…</p>':p.err?`<p role="alert">${esc(p.err)}</p>`:p.items.length?`<ul class="adpages">${p.items.map(pageRow).join('')}</ul>${p.more?'<p class="admeta">Showing the newest 50. Search to find others.</p>':''}`
+    :`<p class="admeta">${AD.q?'Nothing matches that search.':AD.tab==='live'?'No live pages yet.':'Nothing has been taken down.'}</p>`;
+}
+async function loadPages(){
+  const seq=++AD.seq;
+  try{const r=await API.adminListings({status:AD.tab,q:AD.q});if(seq===AD.seq)AD.pages=r}
+  catch(e){if(seq===AD.seq)AD.pages={err:errMsg(e)}}
+  if(seq===AD.seq)drawPages();
+}
 function adminRow(l){
   const o=l.owner,ph=pics(l);
   return `<article class="paper adrow" data-id="${esc(l.id)}">
@@ -14,7 +34,7 @@ function adminRow(l){
     <div class="adrow-act">
       <a class="btn ghost sm" href="${esc(bizUrl(l.id))}&from=admin">Review</a>
       <button class="btn pink sm" type="button" data-ad="live">Approve</button>
-      <button class="btn ghost sm" type="button" data-ad="removed">Remove</button>
+      <button class="btn ghost sm" type="button" data-ad="removed">Turn down</button>
     </div>
   </article>`;
 }
@@ -22,7 +42,7 @@ function reportRow(r){
   const msgs=AD.open[r.id];
   return `<article class="paper adrow" data-report="${esc(r.id)}">
     <div class="adrow-main">
-      <h3>${r.listingId?`<a href="${esc(bizUrl(r.listingId))}">${esc(r.listingName||'Listing')}</a>`:'Listing removed'}</h3>
+      <h3>${r.listingId?`<a href="${esc(bizUrl(r.listingId))}&from=admin">${esc(r.listingName||'Listing')}</a>`:'Listing removed'}</h3>
       <p class="admeta">Reported by ${esc(r.reporterName||'a deleted account')} · ${esc(relTime(r.createdAt))}</p>
       <p>${r.reason?esc(r.reason):'<span class="admeta">No reason given.</span>'}</p>
       ${msgs?`<div class="admsgs">${msgs.length?msgs.map(m=>`<p><b>${m.from==='business'?'Business':m.from==='client'?'Student':'Board'}:</b> ${esc(m.text)}</p>`).join(''):'<p class="admeta">No messages.</p>'}</div>`:''}
@@ -43,6 +63,9 @@ function drawAdmin(){
       ${q.pending.length?q.pending.map(adminRow).join(''):'<div class="paper adempty"><p>Nothing to approve. New listings appear here before anyone else can see them.</p></div>'}</section>
     <section aria-labelledby="ad-r"><h2 id="ad-r" class="adh">Reports <span class="adn">${q.reports.length}</span></h2>
       ${q.reports.length?q.reports.map(reportRow).join(''):'<div class="paper adempty"><p>No open reports.</p></div>'}</section>
+    <section aria-labelledby="ad-l"><h2 id="ad-l" class="adh">All pages</h2>
+      <div class="paper adall"><div class="adall-top"><div class="mtog" role="group" aria-label="Which pages"><button type="button" data-pt="live">Live</button><button type="button" data-pt="removed">Taken down</button></div>
+        <input type="search" id="ad-q" maxlength="80" aria-label="Search pages by business, owner or email" placeholder="Business, owner or email" value="${esc(AD.q)}"></div><div id="ad-list"></div></div></section>
     <section aria-labelledby="ad-t"><h2 id="ad-t" class="adh">Test data</h2>
       <div class="paper adrow"><div class="adrow-main">
         <h3>Example businesses</h3>
@@ -52,12 +75,13 @@ function drawAdmin(){
         ${AD.ex?'<button class="btn ghost sm" type="button" data-ex="remove">Remove examples</button>':'<button class="btn sm" type="button" data-ex="add">Add example businesses</button>'}
       </div></div></section>
     <p class="admeta adfoot">${q.liveCount} live listing${q.liveCount===1?'':'s'} on the Board.</p>`;
+  drawPages();
 }
 async function loadAdmin(){
   if(document.body.dataset.page!=='admin')return;
   AD.queue=null;drawAdmin();
   if(!USER||!USER.admin)return;
-  try{const [q,ex]=await Promise.all([API.adminQueue(),API.adminExamples()]);AD.queue=q;AD.ex=ex.count;drawAdmin();
+  try{const [q,ex]=await Promise.all([API.adminQueue(),API.adminExamples()]);AD.queue=q;AD.ex=ex.count;drawAdmin();loadPages();
     let f=null;try{f=sessionStorage.getItem('board.flash');sessionStorage.removeItem('board.flash')}catch(_){}
     if(f)say(f)}
   catch(e){$('admin').innerHTML=`<div class="paper adempty" role="alert"><p>${esc(errMsg(e))}</p><button class="btn ghost" type="button" data-ad-retry>Try again</button></div>`}
@@ -69,28 +93,36 @@ if(document.body.dataset.page==='admin'){
     if(x){
       if(x.dataset.ex==='remove'&&!confirm('Remove all example businesses and their reviews?'))return;
       const done=busy(x,x.dataset.ex==='add'?'Adding…':'Removing…');
-      try{const r=await API.adminSetExamples(x.dataset.ex);AD.ex=r.count;drawAdmin();say(x.dataset.ex==='add'?'Example businesses added':'Example businesses removed')}
+      try{const r=await API.adminSetExamples(x.dataset.ex);AD.ex=r.count;drawAdmin();loadPages();say(x.dataset.ex==='add'?'Example businesses added':'Example businesses removed')}
       catch(err){done();say(errMsg(err))}
       return;
     }
     const a=e.target.closest('[data-ad]');
     if(a){
       const row=a.closest('[data-id]'),id=row.dataset.id,st=a.dataset.ad;
-      if(st==='removed'&&!confirm('Remove this listing? It won’t be shown to anyone.'))return;
+      if(st==='removed'){const l=AD.queue.pending.find(x=>x.id===id);adminNote(l,'removed',a,()=>{AD.queue.pending=AD.queue.pending.filter(x=>x.id!==id);refreshBadge();drawAdmin();loadPages();say(l.name+' was turned down')});return}
       const done=busy(a);
-      try{await API.adminSetListing(id,{status:st});AD.queue.pending=AD.queue.pending.filter(l=>l.id!==id);if(st==='live')AD.queue.liveCount++;drawAdmin();say(st==='live'?'Approved. It’s live now.':'Removed')}
+      try{await API.adminSetListing(id,{status:st});AD.queue.pending=AD.queue.pending.filter(l=>l.id!==id);if(st==='live')AD.queue.liveCount++;drawAdmin();loadPages();refreshBadge();say(st==='live'?'Approved. It’s live now.':'Removed')}
       catch(err){done();say(errMsg(err))}
       return;
+    }
+    const pt=e.target.closest('[data-pt]');if(pt){AD.tab=pt.dataset.pt;AD.pages=null;drawPages();loadPages();return}
+    const pg=e.target.closest('[data-pg]');
+    if(pg){
+      const id=pg.closest('[data-pid]').dataset.pid,l=AD.pages.items.find(x=>x.id===id),act=pg.dataset.pg;
+      if(act==='live'){const done=busy(pg);try{await API.adminSetListing(id,{status:'live'});say(l.name+' is back on the Board');loadPages()}catch(err){done();say(errMsg(err))}return}
+      adminNote(l,act,pg,()=>{say(act==='warn'?'Warning sent':l.name+' was taken down');loadPages()});return;
     }
     const r=e.target.closest('[data-rd]');
     if(r){
       const id=r.closest('[data-report]').dataset.report,done=busy(r);
       try{
         if(r.dataset.rd==='read'){AD.open[id]=(await API.adminReport(id)).messages}
-        else{await API.adminCloseReport(id);AD.queue.reports=AD.queue.reports.filter(x=>x.id!==id);say('Report closed')}
+        else{await API.adminCloseReport(id);AD.queue.reports=AD.queue.reports.filter(x=>x.id!==id);refreshBadge();say('Report closed')}
         drawAdmin();
       }catch(err){done();say(errMsg(err))}
     }
   });
+  let qt;$('admin').addEventListener('input',e=>{if(e.target.id!=='ad-q')return;AD.q=e.target.value.trim();clearTimeout(qt);qt=setTimeout(loadPages,250)});
   drawAdmin();
 }

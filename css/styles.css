@@ -1663,3 +1663,47 @@ a.sticker.has-ph{padding-right:78px;min-height:104px}
 .rw-hl p,.rw-hl h3{margin:0 0 4px;font-size:16px;font-family:inherit;color:var(--ink)}
 .rw-hl .st-k{color:var(--muted);font-size:14px}
 @media (max-width:760px){.rw-grid{grid-template-columns:1fr;gap:28px}}
+
+/* ===== Admin: all pages, take-downs and warnings; notices on the owner's dashboard ===== */
+.adall{padding:30px 26px 18px}
+.adall-top{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.adall-top input{flex:1 1 220px;min-width:0;min-height:44px;padding:0 14px;border:1.5px solid color-mix(in srgb,var(--ink) 40%,transparent);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+.adall-top input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.adpages{list-style:none;margin:0;padding:0}
+.adpage{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--rule)}
+.adpage .grow{flex:1;min-width:0}
+.adpage small{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.adpage-act{display:flex;align-items:center;gap:14px;flex:none}
+@media (max-width:760px){.adpage{flex-wrap:wrap}.adpage .grow{flex-basis:60%}.adpage-act{width:100%;padding-left:58px;flex-wrap:wrap}}
+.ntc{padding:12px 14px;margin-top:10px;border-radius:6px;background:var(--note-y);color:#2B2621}
+.ntc.takedown,.ntc.declined{background:var(--note-p)}
+.ntc.restored{background:var(--note-g)}
+.ntc p{margin:4px 0;color:#2B2621!important;white-space:pre-line;overflow-wrap:anywhere}
+.ntc small{color:#5E554B}
+.ntc-act{display:flex;align-items:center;gap:16px;margin:12px 0 0}
+.ntc-act a{color:var(--ink)}
+#ntcs details{margin-top:12px}
+#ntcs summary{cursor:pointer;font-weight:600}
+.rw-tag.down{background:var(--note-p)}
+.adm-link{margin:10px 0 0;font-weight:600}
+.adm-link a{color:var(--ink);text-underline-offset:3px}
+@media (max-width:520px){.rw-bar .link{padding-inline:4px}}
+
+#adm-pop{position:fixed;right:28px;top:112px;z-index:45;display:flex;align-items:flex-start;gap:14px;max-width:min(340px,calc(100vw - 40px));padding:16px 14px 16px 18px;border-radius:4px;background:var(--note-y);color:#2B2621;box-shadow:0 12px 28px -10px rgba(0,0,0,.6)}
+#adm-pop b{display:block}
+#adm-pop a{display:inline-block;margin-top:6px;color:#2B2621;font-weight:600;text-underline-offset:3px}
+#adm-pop button{flex:none;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:6px;background:none;color:#2B2621;cursor:pointer}
+#adm-pop :is(a,button):focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.cartbar .btn:disabled{opacity:.55}
+@media (min-width:1001px){
+  /* admins have the longest menu: tighten it so "List a business" stays inside the bar */
+  .nav:has(#open-admin:not([hidden])){gap:20px}
+  .nav:has(#open-admin:not([hidden])) .authnav{gap:10px}
+  .nav:has(#open-admin:not([hidden])) .me span:not(.av){display:none}
+  .nav:has(#open-admin:not([hidden])) .listbtn{padding-inline:15px}
+  .nav:has(#open-admin:not([hidden])) a[href="how-it-works.html"]{display:none} /* still in the footer */
+}
+/* "Business account" label: .biz is also the business page, whose big padding was stretching it */
+.dash-role.biz{max-width:none;margin:12px 0 0;padding:4px 10px;overflow:visible}
+#an-ideas{margin-bottom:18px}
+body:has(.nav.open) #adm-pop{display:none} /* the open phone menu already shows the number */

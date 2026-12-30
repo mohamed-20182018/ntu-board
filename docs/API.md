@@ -265,3 +265,11 @@ Every thread route also receives `?as=client|business`. The real backend ignores
 `POST /demo/appointments { listingId }` makes the signed-in student eligible to review, so the review flow can be tried without an owner. Only the mock backend has it. In demo mode sign-up logs you in straight away, and email links don't work.
 
 Demo accounts (`owner@demo.test` / `demo1234` owns Fade Theory, `maya@demo.test` / `demo1234` is a student) exist in the mock and in the local database `npm run dev` creates. They are never created when `DATABASE_URL` is set.
+
+### Admin: take-downs and warnings
+Only accounts in `ADMIN_EMAILS`; everyone else gets 404.
+- `GET /admin/listings?status=live|removed&q=` lists pages with their owner and number of warnings (newest 50).
+- `POST /admin/listings/:id` body `{ "status": "removed", "reason": "..." }` takes a page down (or turns down a pending one). The reason is required. `{ "status": "live" }` approves it or puts it back.
+- `POST /admin/listings/:id/warn` body `{ "text": "max 500 chars" }` warns the owner. The page stays up.
+
+The owner is told by email and in `notices` on `GET /me/dashboard`. `GET /auth/me` has `notices` (unread count) until `POST /me/notices/seen`.

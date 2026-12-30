@@ -14,8 +14,8 @@
         <a class="l" href="rankings.html"${cur('rankings')}>Rankings</a>
         <a class="l" href="how-it-works.html"${cur('how')}>How it works</a>
         <a class="l" href="messages.html" id="open-msg"${cur('messages')}>Messages<span class="mbadge" id="msg-badge" hidden></span></a>
-        <button class="l navbtn" type="button" id="open-dash" hidden>Dashboard</button>
-        <a class="l" href="admin.html" id="open-admin"${cur('admin')} hidden>Admin</a>
+        <button class="l navbtn" type="button" id="open-dash" hidden>Dashboard<span class="mbadge" id="dash-badge" hidden></span></button>
+        <a class="l" href="admin.html" id="open-admin"${cur('admin')} hidden>Admin<span class="mbadge" id="admin-badge" hidden></span></a>
         <span class="authnav" id="auth-nav"></span>
         <button class="btn pink listbtn" type="button" data-open-register>List a business</button>
       </nav>

@@ -38,7 +38,8 @@ const adminEmails = () => String(process.env.ADMIN_EMAILS || process.env.ADMIN_E
 const isAdmin = u => !!(u && u.email_verified_at && adminEmails().includes(String(u.email).toLowerCase()));
 async function pubUser(u, self) {
   const out = { id: u.id, name: u.name, type: u.type, avatar: await avatarUrl(u.avatar_id), bio: u.bio || '', createdAt: iso(u.created_at) };
-  if (self) { out.email = u.email; if (isAdmin(u)) out.admin = true; } // an email address is only ever shown to its owner
+  if (self) { out.email = u.email; if (isAdmin(u)) out.admin = true;
+    const un = await db.one('select count(*)::int as c from notices where user_id = $1 and seen_at is null', [u.id]); if (un.c) out.notices = un.c; } // an email address is only ever shown to its owner
   return out;
 }
 async function userStats(uid) {
@@ -103,8 +104,8 @@ async function respTime(listingId) { return (await respTimes([listingId])).get(l
 
 async function getListing(lid, user) {
   const l = await db.one(LSEL + ' where l.id = $1', [str(lid, 80)]);
-  /* Removed listings are gone for everyone; pending ones only for their owner (and admins, who approve them). */
-  need(l && (l.status === 'live' || (l.status === 'pending' && user && (l.owner_id === user.id || isAdmin(user)))), 404, 'not_found', 'That listing does not exist.');
+  /* Taken-down listings only show for admins (who can put them back); pending ones for their owner and admins. */
+  need(l && (l.status === 'live' || (user && isAdmin(user)) || (l.status === 'pending' && user && l.owner_id === user.id)), 404, 'not_found', 'That listing does not exist.');
   return l;
 }
 async function detail(l) {
@@ -348,6 +349,18 @@ async function openThread(user, b) {
   return { status: created ? 201 : 200, body: { thread: await threadView(t.id, 'client') } };
 }
 
+/* column is one of two fixed names, never input */
+const noticesFor = async (column, value) => (await db.q(`select n.*, l.name as listing_name from notices n join listings l on l.id = n.listing_id
+    where ${column === 'n.user_id' ? 'n.user_id' : 'n.listing_id'} = $1 order by n.created_at desc limit 20`, [value]))
+  .map(x => ({ id: x.id, listingId: x.listing_id, listingName: x.listing_name, kind: x.kind, text: x.text, createdAt: iso(x.created_at), seen: !!x.seen_at }));
+/* Tells the owner by email and on their dashboard. Example listings have no owner, so there's nobody to tell. */
+async function notify(l, kind, text) {
+  if (!l.owner_id) return;
+  await db.q('insert into notices (id, user_id, listing_id, kind, text) values ($1, $2, $3, $4, $5)', [id('nt'), l.owner_id, l.id, kind, text]);
+  const o = await db.one('select name, email from users where id = $1', [l.owner_id]);
+  if (o) later(emails.notice(o.email, o.name, l.name, kind, text));
+}
+
 async function dashboard(user) {
   if (user.type !== 'business') {
     const ts = await db.q(THREAD_SEL + ' where t.client_id = $1', [user.id]);
@@ -369,7 +382,7 @@ async function dashboard(user) {
   const appts = await db.one('select count(*)::int as c from appointments a join listings l on l.id = a.listing_id where l.owner_id = $1', [user.id]);
   const gaps = [...resp.values()];
   const tv = await threadViews(ts, 'business');
-  return { role: 'business',
+  return { role: 'business', notices: await noticesFor('n.user_id', user.id),
     stats: { rating: revs.length ? round1(revs.reduce((a, r) => a + r.rating, 0) / revs.length) : null, reviewCount: revs.length,
       avgResponseSeconds: gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null,
       unread: ts.reduce((s, t) => s + t.unread_business, 0), openChats: ts.length, appointments: appts.c },
@@ -556,6 +569,10 @@ route('GET', '/me/listings', async c => {
   const resp = await respTimes(ls.map(l => l.id));
   return { body: { items: ls.map(l => Object.assign(summary(l), { mine: true, avgResponseSeconds: resp.get(l.id) ?? null })) } };
 });
+route('POST', '/me/notices/seen', async c => {
+  await db.q('update notices set seen_at = now() where user_id = $1 and seen_at is null', [auth(c.user).id]);
+  return { status: 204 };
+});
 route('GET', '/me/dashboard', async c => ({ body: await dashboard(auth(c.user)) }));
 route('GET', '/listings/:id', async c => ({ body: { listing: await detail(await getListing(c.p[0], c.user)) } }));
 route('GET', '/listings/:id/reviews', async c => ({ body: await reviews(await getListing(c.p[0], c.user), c.user) }));
@@ -567,7 +584,10 @@ route('GET', '/unread', async c => {
   const u = auth(c.user);
   const r = await db.one(`select coalesce((select sum(unread_client) from threads where client_id = $1), 0)::int
                                + coalesce((select sum(t.unread_business) from threads t join listings l on l.id = t.listing_id where l.owner_id = $1), 0)::int as count`, [u.id]);
-  return { body: { count: r.count } };
+  const out = { count: r.count };
+  /* what's waiting for an admin: listings to approve and open reports */
+  if (isAdmin(u)) out.admin = await db.one("select (select count(*)::int from listings where status = 'pending') as listings, (select count(*)::int from reports) as reports");
+  return { body: out };
 });
 route('GET', '/threads', async c => {
   const u = auth(c.user), as = c.q.as === 'business' ? 'business' : 'client';
@@ -703,6 +723,7 @@ route('GET', '/me/export', async c => {
     conversations: threads.map(t => ({ id: t.id, listing: t.listing_name, youAre: t.client_id === u.id ? 'customer' : 'business', createdAt: iso(t.created_at),
       messages: messages.filter(m => m.thread_id === t.id).map(m => ({ from: m.sender, text: m.text, at: iso(m.created_at) })) })),
     lateFees: (await db.q(FEE_SEL + ' where f.user_id = $1 or l.owner_id = $1 order by f.created_at', [u.id])).map(feeView),
+    noticesFromTheBoard: (await db.q('select n.kind, n.text, n.created_at, l.name from notices n join listings l on l.id = n.listing_id where n.user_id = $1 order by n.created_at', [u.id])).map(x => ({ listing: x.name, kind: x.kind, text: x.text, createdAt: iso(x.created_at) })),
     reportsYouMade: (await db.q('select id, thread_id, reason, created_at from reports where reporter_id = $1', [u.id])).map(r => ({ id: r.id, conversation: r.thread_id, reason: r.reason, createdAt: iso(r.created_at) })),
     appointments: (await db.q('select a.listing_id, l.name, a.created_at from appointments a join listings l on l.id = a.listing_id where a.user_id = $1', [u.id])).map(a => ({ listingId: a.listing_id, listing: a.name, completedAt: iso(a.created_at) }))
   };
@@ -759,17 +780,40 @@ route('GET', '/admin/listings/:id', async c => {
   admin(c.user);
   const l = await getListing(c.p[0], c.user);
   const o = l.owner_id ? await db.one('select name, email from users where id = $1', [l.owner_id]) : null;
-  return { body: { listing: Object.assign(await detail(l), { createdAt: iso(l.created_at), owner: o ? { name: o.name, email: o.email } : null }) } };
+  return { body: { listing: Object.assign(await detail(l), { createdAt: iso(l.created_at), owner: o ? { name: o.name, email: o.email } : null, notices: await noticesFor('n.listing_id', l.id) }) } };
+});
+/* Every live or taken-down page, newest first, with a name / owner search. */
+route('GET', '/admin/listings', async c => {
+  admin(c.user);
+  const status = c.q.status === 'removed' ? 'removed' : 'live', term = str(c.q.q, 80).toLowerCase();
+  const rows = await db.q(`select x.*, o.name as o_name, o.email as o_email,
+      (select count(*)::int from notices w where w.listing_id = x.id and w.kind = 'warning') as warnings
+    from (${LSEL} where l.status = $1) x left join users o on o.id = x.owner_id
+    where $2 = '' or position($2 in lower(x.name)) > 0 or position($2 in lower(coalesce(o.name, '') || ' ' || coalesce(o.email, ''))) > 0
+    order by x.example, x.created_at desc limit 51`, [status, term]);
+  return { body: { more: rows.length > 50, items: rows.slice(0, 50).map(l => Object.assign(summary(l), { createdAt: iso(l.created_at), warnings: l.warnings, owner: l.owner_id ? { name: l.o_name, email: l.o_email } : null })) } };
+});
+route('POST', '/admin/listings/:id/warn', async c => {
+  const u = admin(c.user), l = await getListing(c.p[0], c.user), text = str(c.b.text, 500);
+  if (!text) throw bad('Write what the owner needs to fix.');
+  if (!l.owner_id) throw bad('This is an example listing, so there is nobody to warn.');
+  await notify(l, 'warning', text);
+  audit('admin_warning', { user: u.id, listing: l.id });
+  return { status: 201, body: { notices: await noticesFor('n.listing_id', l.id) } };
 });
 route('POST', '/admin/listings/:id', async c => {
   const u = admin(c.user), lid = str(c.p[0], 80);
   const status = str(c.b.status, 10);
   need(['live', 'removed', 'pending'].includes(status), 400, 'validation_failed', 'status must be live, removed or pending.');
-  const l = await db.one('select id, name, owner_id from listings where id = $1', [lid]);
+  const l = await db.one('select id, name, owner_id, status from listings where id = $1', [lid]);
   need(l, 404, 'not_found', 'That listing does not exist.');
+  const reason = str(c.b.reason, 500), changed = l.status !== status;
+  if (status === 'removed' && changed && !reason) throw bad('Give a reason. The owner will see it.');
   const sets = ['status = $2'], args = [lid, status];
   if (typeof c.b.promoted === 'boolean') { sets.push('promoted = $3'); args.push(c.b.promoted); }
   await db.q(`update listings set ${sets.join(', ')} where id = $1`, args);
+  if (changed && status === 'removed') await notify(l, l.status === 'pending' ? 'declined' : 'takedown', reason);
+  if (changed && status === 'live' && l.status === 'removed') await notify(l, 'restored', '');
   audit('admin_listing_status', { user: u.id, listing: lid, status, promoted: c.b.promoted });
   return { body: { id: lid, status } };
 });

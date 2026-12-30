@@ -556,6 +556,8 @@ test('only admins can see the approval queue, and approving makes a listing publ
     assert.equal((await adminUser.get('/auth/me')).body.user.admin, true);
     const q = await adminUser.get('/admin/queue');
     assert.equal(q.status, 200);
+    assert.equal((await adminUser.get('/unread')).body.admin.listings, q.body.pending.length, 'the Admin tab number');
+    assert.equal((await stranger.get('/unread')).body.admin, undefined);
     const row = q.body.pending.find(x => x.id === lid);
     assert.ok(row); assert.equal(row.owner.email, biz.email);
     assert.equal((await adminUser.get('/listings/' + lid)).status, 200, 'admins can preview pending listings');
@@ -563,7 +565,7 @@ test('only admins can see the approval queue, and approving makes a listing publ
     assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'nonsense' })).status, 400);
     assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'live' })).status, 200);
     assert.equal((await stranger.get('/listings/' + lid)).status, 200, 'approved listings are public');
-    assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'removed' })).status, 200);
+    assert.equal((await adminUser.post('/admin/listings/' + lid, { status: 'removed', reason: 'Test' })).status, 200);
     assert.equal((await stranger.get('/listings/' + lid)).status, 404);
   } finally { delete process.env.LISTING_APPROVAL; delete process.env.ADMIN_EMAILS; }
 });
@@ -664,4 +666,55 @@ test('the admin review page gets the owner and everything on the listing; nobody
     assert.equal((await client().get('/admin/listings/' + lid)).status, 404);
     assert.equal((await biz.get('/listings/' + lid)).body.listing.owner, undefined, 'emails stay on the admin route');
   } finally { delete process.env.LISTING_APPROVAL; delete process.env.ADMIN_EMAILS; }
+});
+
+test('admins can warn an owner, take a page down with a reason, and put it back', async () => {
+  const boss = await newUser('student', 'Take Down Admin');
+  process.env.ADMIN_EMAILS = boss.email;
+  try {
+    const biz = await newUser('business', 'Warned Owner'), other = await newUser('business', 'Other Owner'), anyone = client();
+    const mk = async (c, name) => (await c.post('/listings', { kind: 'services', name, cat: 'Hair', desc: 'x', contact: '@x', area: 'Lenton' })).body.listing.id;
+    const lid = await mk(biz, 'Zebra Fades');
+
+    /* not for anyone else, the owner included */
+    for (const c of [biz, other, anyone]) {
+      assert.equal((await c.get('/admin/listings')).status, 404);
+      assert.equal((await c.post('/admin/listings/' + lid + '/warn', { text: 'hi' })).status, 404);
+      assert.equal((await c.post('/admin/listings/' + lid, { status: 'removed', reason: 'x' })).status, 404);
+    }
+    const found = (await boss.get('/admin/listings?status=live&q=zebra')).body;
+    assert.deepEqual(found.items.map(x => x.id), [lid]); assert.equal(found.items[0].owner.email, biz.email);
+
+    /* warning: the page stays up, the owner is told */
+    assert.equal((await boss.post('/admin/listings/' + lid + '/warn', { text: '  ' })).status, 400);
+    assert.equal((await boss.post('/admin/listings/' + lid + '/warn', { text: 'Please fix <b>your prices</b>' })).status, 201);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 200);
+    const mail = lastMail(biz.email, /warning/i);
+    assert.match(mail.text, /fix <b>your prices/); assert.ok(!mail.html.includes('<b>your prices'), 'escaped in the email');
+    assert.equal((await biz.get('/auth/me')).body.user.notices, 1);
+    assert.equal((await biz.get('/me/dashboard')).body.notices[0].text, 'Please fix <b>your prices</b>');
+    assert.equal((await other.get('/me/dashboard')).body.notices.length, 0);
+    assert.equal((await biz.post('/me/notices/seen')).status, 204);
+    assert.equal((await biz.get('/auth/me')).body.user.notices, undefined);
+
+    /* take down: needs a reason, hides the page, can be undone */
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'removed' })).status, 400);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 200, 'still up when no reason was given');
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'removed', reason: 'Fake business' })).status, 200);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 404);
+    assert.ok(!(await anyone.get('/listings?kind=services&q=zebra')).body.items.length);
+    assert.match(lastMail(biz.email, /taken down/i).text, /Fake business/);
+    const n = (await biz.get('/me/dashboard')).body.notices;
+    assert.equal(n[0].kind, 'takedown'); assert.equal(n[0].text, 'Fake business');
+    assert.deepEqual((await boss.get('/admin/listings?status=removed&q=zebra')).body.items.map(x => x.id), [lid]);
+    const rv = (await boss.get('/admin/listings/' + lid)).body.listing;
+    assert.equal(rv.status, 'removed'); assert.deepEqual(rv.notices.map(x => x.kind), ['takedown', 'warning']);
+    assert.equal((await boss.post('/admin/listings/' + lid, { status: 'live' })).status, 200);
+    assert.equal((await anyone.get('/listings/' + lid)).status, 200);
+    assert.ok(lastMail(biz.email, /back on the Board/i));
+    assert.equal((await biz.get('/me/export')).body.noticesFromTheBoard.length, 3);
+
+    /* examples have nobody to warn */
+    assert.equal((await boss.post('/admin/listings/svc_fade-theory/warn', { text: 'x' })).status, 400);
+  } finally { delete process.env.ADMIN_EMAILS; }
 });

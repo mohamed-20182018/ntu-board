@@ -96,15 +96,15 @@ function drawDetailError(msg,id){
 }
 /* ---------- admin review: what an admin sees for a listing that is waiting (or opened from the Admin page) ---------- */
 const FROM_ADMIN=BIZ_PAGE&&new URLSearchParams(location.search).get('from')==='admin';
-const adminView=it=>!!(BIZ_PAGE&&USER&&USER.admin&&(FROM_ADMIN||it.status==='pending'));
+const adminView=it=>!!(BIZ_PAGE&&USER&&USER.admin&&(FROM_ADMIN||it.status!=='live'));
 function setBack(toAdmin){const b=document.querySelector('.backlink');if(b){b.href=toAdmin?'admin.html':'discover.html';b.textContent=toAdmin?'Back to Admin':'Back to Discover'}}
 function drawReview(){
-  const it=Object.assign({},dcur,dAdm||{}),o=it.owner,wait=it.status==='pending',hls=hlList(it);
+  const it=Object.assign({},dcur,dAdm||{}),o=it.owner,wait=it.status==='pending',down=it.status==='removed',ns=it.notices||[],hls=hlList(it);
   const pic=(t,src)=>src?`<figure><img src="${esc(src)}" alt="${t}"><figcaption>${t}</figcaption></figure>`:`<figure class="none"><span>None added</span><figcaption>${t}</figcaption></figure>`;
   const row=(k,v)=>`<div><dt>${k}</dt><dd>${v||'<span class="hint">Not given</span>'}</dd></div>`;
   document.title='Review: '+it.name+' | the Board';
   dov.classList.add('review');delete dov.dataset.cat;
-  $('dbody').innerHTML=`<header class="rw-head"><span class="rw-tag${wait?'':' live'}">${wait?'Waiting for approval':'Live on the Board'}</span><h2>${esc(it.name)}</h2><p class="hint">Admin review. Customers never see this page.</p></header>
+  $('dbody').innerHTML=`<header class="rw-head"><span class="rw-tag${wait?'':down?' down':' live'}">${wait?'Waiting for approval':down?'Taken down':'Live on the Board'}</span><h2>${esc(it.name)}</h2><p class="hint">Admin review. Customers never see this page.</p></header>
     <div class="rw-grid">
       <section><h3>How it looks on Discover</h3><div class="rw-card" inert>${cardHTML(Object.assign({},it,{preview:true,noTag:true}))}</div></section>
       <section><h3>Details</h3><dl class="rw-dl">
@@ -115,16 +115,69 @@ function drawReview(){
     <section class="dsec"><h3>Pictures</h3><div class="rw-pics">${it.kind==='services'?pic('Cover',it.banner)+pic('Profile',it.avatar):''}${(it.photos||[]).map((p,i)=>pic('Photo '+(i+1),p)).join('')||(it.kind==='services'?'':pic('Photos',null))}</div></section>
     ${it.kind==='services'?`<section class="dsec"><h3>Price list</h3>${menuHTML(it)||'<p class="hint">No prices added.</p>'}</section>
     <section class="dsec"><h3>Highlights and policies</h3>${hls.length?hls.map(h=>`<div class="rw-hl">${h.slides.join('')}</div>`).join(''):'<p class="hint">None added.</p>'}</section>`:''}
-    <div class="cartbar rw-bar" role="region" aria-label="Decision"><div><b>${wait?'Happy with this listing?':'This listing is live.'}</b></div>
-      <button class="link" type="button" data-rw="removed">Remove</button>${wait?'<button class="btn" type="button" data-rw="live">Approve</button>':`<a class="btn" href="${esc(bizUrl(it.id))}">Customer view</a>`}</div>`;
+    ${ns.length?`<section class="dsec"><h3>What the owner has been told</h3>${ns.map(n=>`<div class="ntc ${n.kind}"><b>${NOTICE[n.kind]}</b>${n.text?`<p>${esc(n.text)}</p>`:''}<small>${esc(relTime(n.createdAt))}${n.seen?' · Read':' · Not read yet'}</small></div>`).join('')}</section>`:''}
+    <div class="cartbar rw-bar" role="region" aria-label="Decision"><div><b>${wait?'Happy with this listing?':down?'Students can’t see this page.':'This page is live.'}</b></div>
+      ${o?'<button class="link" type="button" data-rw="warn">Send warning</button>':''}
+      ${wait?'<button class="link" type="button" data-rw="removed">Turn down</button><button class="btn" type="button" data-rw="live">Approve</button>'
+        :down?'<button class="btn" type="button" data-rw="live">Put back</button>'
+        :`${it.kind==='services'?`<a class="link" href="${esc(bizUrl(it.id))}">Customer view</a>`:''}<button class="btn" type="button" data-rw="removed">Take down</button>`}</div>`;
 }
+const flash=m=>{try{sessionStorage.setItem('board.flash',m)}catch(_){}};
+/* Pop-up for admins: the reason for taking a page down, or a warning. The owner sees exactly what is typed here.
+   act: 'removed' or 'warn'. onDone runs once the server has accepted it. */
+const NOTE_IDEAS={
+  warn:['Your prices or details look misleading.','Your description or pictures break the rules. Please change them.','Students say you missed appointments or didn’t reply.'],
+  removed:['This doesn’t look like a real student business.','Your description or pictures break the rules.','What you offer isn’t allowed on the Board.','Students reported this page.']
+};
+const anov=document.createElement('div');
+anov.className='overlay';anov.hidden=true;anov.style.zIndex=85;
+anov.innerHTML=`<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="an-title" novalidate><div class="sheet-head"><h2 id="an-title" tabindex="-1"></h2><button class="x" id="an-x" type="button" aria-label="Close">${X_ICON}</button></div>
+  <p id="an-sub" style="margin:12px 0"></p><div class="hl-add" id="an-ideas"></div>
+  <div class="f"><label for="an-t" id="an-l"></label><textarea id="an-t" maxlength="500" rows="4"></textarea></div>
+  <p class="err" id="an-e" role="alert" hidden></p>
+  <div class="row-btns"><button class="btn ghost" type="button" id="an-c">Cancel</button><button class="btn pink" type="submit" id="an-go"></button></div></form>`;
+document.body.appendChild(anov);
+let anNow=null;
+function adminNote(it,act,btn,onDone){
+  const warn=act==='warn',wait=it.status==='pending',owned=!!(it.owner||it.ownerId);
+  anNow={it,act,btn,onDone};
+  $('an-title').textContent=(warn?'Warn ':wait?'Turn down ':'Take down ')+it.name;
+  $('an-sub').textContent=warn?'The page stays as it is. The owner gets this by email and on their dashboard.'
+    :(wait?'It won’t go on the Board.':'Students won’t be able to see it. You can put it back later.')+(owned?' The owner gets your reason by email and on their dashboard.':'');
+  $('an-l').textContent=warn?'What do they need to fix?':'Reason';
+  $('an-ideas').innerHTML=NOTE_IDEAS[act].map(t=>`<button type="button" class="chipbtn" data-idea>${esc(t)}</button>`).join('');
+  $('an-t').value='';$('an-e').hidden=true;$('an-go').textContent=warn?'Send warning':wait?'Turn down':'Take down';
+  anov.hidden=false;$('an-title').focus();
+}
+function closeNote(){anov.hidden=true;if(anNow&&anNow.btn&&anNow.btn.isConnected)anNow.btn.focus()}
+anov.addEventListener('click',e=>{
+  if(e.target===anov||e.target.closest('#an-x,#an-c')){closeNote();return}
+  const i=e.target.closest('[data-idea]');if(i){const t=$('an-t');t.value=(t.value.trim()?t.value.trim()+' ':'')+i.textContent;$('an-e').hidden=true;t.focus()}
+});
+anov.querySelector('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const {it,act,onDone}=anNow,text=$('an-t').value.trim(),er=$('an-e');
+  if(!text){er.textContent=act==='warn'?'Write what they need to fix.':'Give a reason. The owner will see it.';er.hidden=false;$('an-t').focus();return}
+  const done=busy($('an-go'),'Sending…');
+  try{act==='warn'?await API.adminWarn(it.id,text):await API.adminSetListing(it.id,{status:'removed',reason:text});done();closeNote();onDone()}
+  catch(err){done();er.textContent=errMsg(err);er.hidden=false}
+});
+document.addEventListener('keydown',e=>{
+  if(anov.hidden)return;
+  if(e.key==='Escape'){e.stopImmediatePropagation();closeNote();return}
+  if(e.key!=='Tab')return;
+  const f=[...anov.querySelectorAll('button,textarea')].filter(el=>!el.disabled),a=f[0],z=f[f.length-1];
+  if(e.shiftKey&&(document.activeElement===a||document.activeElement.id==='an-title')){e.preventDefault();z.focus()}
+  else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
+},true);
 async function reviewDecide(b){
-  const st=b.dataset.rw;
-  if(st==='removed'&&!confirm('Remove this listing? It won’t be shown to anyone.'))return;
-  const done=busy(b,st==='live'?'Approving…':'Removing…');
+  const st=b.dataset.rw,was=dcur.status;
+  if(st==='warn'){adminNote(dcur,'warn',b,()=>{say('Warning sent');loadDetail(dcur.id)});return}
+  if(st==='removed'){adminNote(dcur,'removed',b,()=>{flash(`${dcur.name} ${was==='pending'?'was turned down':'was taken down'}.`);location.href='admin.html'});return}
+  const done=busy(b,was==='removed'?'Putting back…':'Approving…');
   try{
     await API.adminSetListing(dcur.id,{status:st});
-    try{sessionStorage.setItem('board.flash',st==='live'?`${dcur.name} is approved and live.`:`${dcur.name} was removed.`)}catch(_){}
+    flash(was==='removed'?`${dcur.name} is back on the Board.`:`${dcur.name} is approved and live.`);
     location.href='admin.html';
   }catch(e){done();say(errMsg(e))}
 }
@@ -143,12 +196,13 @@ function drawDetail(){
   const cc=CAT[it.cat]||CAT.Other,own=USER&&it.ownerId===USER.id,items=menuItems(it);
   $('dbody').innerHTML=`<div class="dcover" style="background:${cc.c}">${pics(it)[0]?`<img src="${esc(pics(it)[0])}" alt="" decoding="async">`:`<span class="pat">${svg(ICONS[cc.i],64,1.4)}</span>`}</div>
     <div class="dprof tw">${avatar(it,104)}<div class="dinfo"><p class="dname">${esc(it.name)}</p><span class="svc">${esc(it.sub||it.cat)}</span></div></div>
+    ${BIZ_PAGE&&USER&&USER.admin?`<p class="adm-link"><a href="${esc(bizUrl(it.id))}&from=admin">Admin: warn or take down</a></p>`:''}
     <div class="stat-line">${n?`<span>${stars(avg,16)} <b>${avg.toFixed(1)}</b> from ${n} review${n>1?'s':''}</span>`:'<span>No reviews yet</span>'}${it.kind==='services'?replyLine(it.avgResponseSeconds):''}${whereText(it)?`<span class="rtime">${PIN_ICON}${esc(whereText(it))}</span>`:''}</div>
     ${own?`<p class="hint" style="margin:10px 0 0">This is your listing.${it.status==='pending'?' It’s waiting for approval, so only you can see it.':''}</p>`:`<button class="btn pink sm" type="button" data-dm="${esc(it.id)}" style="margin-top:12px">Message ${esc(it.name)}</button>`}
     <p style="margin:12px 0 0">${esc(it.desc)}</p>
     <div class="meta" style="margin-top:10px">${(it.meta||[]).map(m=>`<span>${esc(m)}</span>`).join('')}</div>
     ${(it.photos||[]).length?`<div class="dphotos">${it.photos.map((p,i)=>`<button type="button" data-p="${i}" aria-label="View photo ${i+1}"><img src="${esc(p)}" alt=""></button>`).join('')}</div>`:''}
-    ${items.length?`<div class="dsec"><h3>Menu and prices</h3>${own?menuHTML(it):'<div id="shop"></div>'}</div>`:''}
+    ${items.length?`<div class="dsec"><h3>Menu and prices</h3><div id="shop"></div></div>`:''}
     ${hls.length?`<div class="dsec"><h3>Highlights</h3><div class="hls" role="group" aria-label="Policies and fees. Opens full screen.">${hls.map((h,i)=>`<button class="hlb" type="button" data-hl="${i}" aria-haspopup="dialog"><span class="ring"><span class="in" style="background:${h.c}">${svg(ICONS[h.i],26,2)}</span></span><span>${esc(h.t)}</span></button>`).join('')}</div></div>`:''}
     <div class="dsec"><h3>Contact</h3><div class="contact" style="border:0;padding:0"><code>${esc(it.contact)}</code><button class="copy" type="button" data-copy="${esc(it.contact)}">Copy</button></div></div>
     <div class="dsec acc"><button class="acc-h" type="button" id="rev-t" aria-expanded="${revOpen}" aria-controls="rev-p"><span class="acc-n">Reviews</span><span class="acc-s">${n?`${stars(avg,14)} ${avg.toFixed(1)} (${n})`:'No reviews yet'}</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -157,7 +211,7 @@ function drawDetail(){
         ${n?dRev.items.map(r=>`<div class="rv">${stars(r.rating)}<p>${esc(r.text)}</p><small>${esc(r.author)} · ${esc(relTime(r.createdAt))}${r.example?' · Example':r.verified?' · Verified appointment':''}${r.mine?' · Your review':''}</small></div>`).join(''):'<p style="color:var(--muted);margin:10px 0 0">Be the first to leave a review.</p>'}
         ${reviewBox(it)}
       </div></div>
-    ${items.length&&!own?`<div class="cartbar" id="cartbar" role="region" aria-label="Your basket" hidden><div><b id="cart-n"></b> <span id="cart-t"></span><small>You pay the business directly, not here.</small></div><button class="link" type="button" id="cart-x">Empty</button><button class="btn" type="button" id="cart-go">Send request</button></div>`:''}`;
+    ${items.length?`<div class="cartbar" id="cartbar" role="region" aria-label="Your basket" hidden><div><b id="cart-n"></b> <span id="cart-t"></span><small>${own?'This is what customers see. They send it to you.':'You pay the business directly, not here.'}</small></div><button class="link" type="button" id="cart-x">Empty</button><button class="btn" type="button" id="cart-go" ${own?'disabled':''}>Send request</button></div>`:''}`;
   drawCart();
   const dd=$('demo-done');
   if(dd)dd.addEventListener('click',()=>requireLogin(async()=>{

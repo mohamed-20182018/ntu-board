@@ -18,7 +18,7 @@ async function send({ to, subject, text, html }) {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     if (isProd()) { console.error('[email] RESEND_API_KEY is not set; email not sent:', subject); return false; }
-    outbox.push({ to, subject, text, at: Date.now() }); if (outbox.length > 50) outbox.shift();
+    outbox.push({ to, subject, text, html, at: Date.now() }); if (outbox.length > 50) outbox.shift();
     if (!process.env.QUIET_EMAIL) console.log(`\n[email to ${to}] ${subject}\n${text}\n`);
     return true;
   }
@@ -32,13 +32,13 @@ async function send({ to, subject, text, html }) {
 }
 
 /* Links carry the token in the #fragment: browsers never send that part to a server or in a Referer header. */
-const layout = (title, body, link, button) => `<!doctype html><html><body style="font-family:system-ui,sans-serif;background:#f4f2fb;padding:24px;color:#17131f">
+const layout = (title, body, link, button, foot) => `<!doctype html><html><body style="font-family:system-ui,sans-serif;background:#f4f2fb;padding:24px;color:#17131f">
 <div style="max-width:480px;margin:auto;background:#fff;border:2px solid #17131f;border-radius:20px;padding:28px">
 <p style="font-weight:800;font-size:18px;margin:0 0 16px">the Board</p><h1 style="font-size:22px;margin:0 0 12px">${esc(title)}</h1>
 <p style="font-size:15px;line-height:1.5">${body}</p>
 ${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#ff4f8b;color:#17131f;font-weight:700;text-decoration:none;padding:12px 20px;border:2px solid #17131f;border-radius:999px;display:inline-block">${esc(button)}</a></p>
 <p style="font-size:12px;color:#615a72">Or paste this into your browser: ${esc(link)}</p>` : ''}
-<p style="font-size:12px;color:#615a72">If you didn't ask for this, you can ignore this email.</p></div></body></html>`;
+<p style="font-size:12px;color:#615a72">${esc(foot || "If you didn't ask for this, you can ignore this email.")}</p></div></body></html>`;
 
 const emails = {
   verify: (to, name, tok) => {
@@ -58,6 +58,19 @@ const emails = {
     return send({ to, subject: 'You already have an account on the Board',
       text: `Hi ${name},\n\nSomeone tried to sign up to the Board with this email, but you already have an account. If it was you, log in, or use "Forgot password?" if you can't remember it:\n${link}\n\nIf it wasn't you, you can ignore this email.`,
       html: layout('You already have an account', `Hi ${esc(name)}, someone tried to sign up with this email, but you already have an account. If it was you, log in, or use "Forgot password?".`, link, 'Log in') });
+  },
+  /* To a listing's owner, when an admin warns them, takes the page down, turns it down or puts it back. */
+  notice: (to, name, listing, kind, text) => {
+    const rules = `${appUrl()}/rules.html`;
+    const [subject, line] = {
+      warning: [`A warning about ${listing}`, `The people who run the Board have sent you a warning about "${listing}". Your page is still up.`],
+      takedown: [`${listing} was taken down`, `"${listing}" was taken down from the Board, so students can't see it any more.`],
+      declined: [`${listing} wasn't approved`, `"${listing}" wasn't approved, so it won't show on the Board.`],
+      restored: [`${listing} is back on the Board`, `"${listing}" is back on the Board and students can see it again.`]
+    }[kind];
+    return send({ to, subject,
+      text: `Hi ${name},\n\n${line}${text ? `\n\nWhat they said:\n${text}` : ''}\n\nThe rules: ${rules}`,
+      html: layout(subject, `Hi ${esc(name)}, ${esc(line)}${text ? `<br><br><b>What they said:</b><br>${esc(text).replace(/\n/g, '<br>')}` : ''}`, rules, 'Read the rules', 'You got this because you listed a business or society on the Board.') });
   },
   /* To the site owner (ADMIN_EMAIL) when someone reports a conversation or adds a listing that needs approval. */
   admin: (subject, lines) => process.env.ADMIN_EMAIL ? send({ to: process.env.ADMIN_EMAIL, subject: '[the Board] ' + subject,

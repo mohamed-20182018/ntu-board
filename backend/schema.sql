@@ -137,6 +137,19 @@ create table if not exists reports (
   created_at  timestamptz not null default now()
 );
 
+-- What admins told a listing's owner: warnings, take-downs, refusals and pages put back.
+create table if not exists notices (
+  id         text primary key,
+  user_id    text not null references users(id) on delete cascade,
+  listing_id text not null references listings(id) on delete cascade,
+  kind       text not null check (kind in ('warning', 'takedown', 'declined', 'restored')),
+  text       text not null default '',
+  created_at timestamptz not null default now(),
+  seen_at    timestamptz
+);
+create index if not exists notices_user on notices(user_id, created_at);
+create index if not exists notices_listing on notices(listing_id);
+
 -- Rate limits. Keys are hashed so no email addresses or IPs are stored here.
 create table if not exists rate_limits (
   key          text primary key,

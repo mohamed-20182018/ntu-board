@@ -179,7 +179,7 @@ const API = (() => {
     reviews: (id, o) => get('/listings/' + encodeURIComponent(id) + '/reviews', null, o),
     postReview: async (id, b) => (await post('/listings/' + encodeURIComponent(id) + '/reviews', b)).review,
 
-    unread: async () => (await get('/unread')).count,
+    unread: () => get('/unread'),   // { count, admin?: { listings, reports } }
     threads: async (as, listingId) => (await get('/threads', { as, listingId })).items,
     openThread: async (listingId, text) => (await post('/threads', { listingId, text })).thread,
     thread: (id, as) => get('/threads/' + encodeURIComponent(id), { as }),
@@ -196,6 +196,9 @@ const API = (() => {
     adminQueue: () => get('/admin/queue'),
     adminListing: async id => (await get('/admin/listings/' + encodeURIComponent(id))).listing,
     adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
+    adminListings: params => get('/admin/listings', params),
+    adminWarn: (id, text) => post('/admin/listings/' + encodeURIComponent(id) + '/warn', { text }),
+    noticesSeen: () => post('/me/notices/seen'),
     adminReport: id => get('/admin/reports/' + encodeURIComponent(id)),
     adminCloseReport: id => post('/admin/reports/' + encodeURIComponent(id) + '/close'),
     adminExamples: () => get('/admin/examples'),

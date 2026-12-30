@@ -18,12 +18,22 @@ function studentHTML(d){
   ${d.reviews.length?`<div class="dsec2"><h3>Your reviews</h3>${d.reviews.map(r=>`<div class="rv">${stars(r.rating)}<p>${esc(r.text)}</p><small>${esc(r.listingName)} · ${esc(relTime(r.createdAt))}</small></div>`).join('')}</div>`:''}
   <div class="upgrade"><p><b>Run a business?</b> Switch to a business account to list it, get a business dashboard and receive customer messages.</p><button class="btn dark sm" type="button" id="dash-upgrade">Switch to a business account</button></div>`;
 }
+const NOTICE={warning:'Warning',takedown:'Taken down',declined:'Not approved',restored:'Back on the Board'};
+const STATUS={live:'Live',pending:'Waiting for approval',removed:'Taken down'};
+function noticesHTML(ns){
+  if(!ns||!ns.length)return '';
+  const row=n=>`<div class="ntc ${n.kind}"><b>${NOTICE[n.kind]||'Notice'}: ${esc(n.listingName)}</b>${n.text?`<p>${esc(n.text)}</p>`:''}<small>${esc(relTime(n.createdAt))}</small></div>`;
+  const fresh=ns.filter(n=>!n.seen),old=ns.filter(n=>n.seen);
+  return `<div class="dsec2" id="ntcs"><h3>Notices from the Board</h3>${fresh.map(row).join('')}${fresh.length?'<p class="ntc-act"><button class="btn sm" type="button" id="ntc-ok">I’ve read this</button><a href="rules.html">Read the rules</a></p>':''}
+    ${old.length?`<details${fresh.length?'':' class="solo"'}><summary>Earlier notices (${old.length})</summary>${old.map(row).join('')}</details>`:''}</div>`;
+}
 function businessHTML(d){
   const s=d.stats;
   return `<span class="dash-role biz">Business account</span><p class="dash-hello">${esc(USER.name)}</p>
+  ${noticesHTML(d.notices)}
   <div class="tiles-dash">${stat(s.rating==null?'–':s.rating.toFixed(1),'Average rating')}${stat(s.reviewCount,'Reviews')}${stat(s.avgResponseSeconds==null?'–':fmtReply(s.avgResponseSeconds),'Average reply time')}${stat(s.unread,'Unread messages')}${stat(s.openChats,'Customer chats')}${stat(s.appointments,'Appointments done')}</div>
   <div class="dsec2"><h3>Needs a reply</h3>${d.needsReply.length?d.needsReply.map(t=>`<div class="drow">${avatar({name:t.clientName,cat:'Other'},40)}<div class="grow"><b>${esc(t.clientName)}</b><small>${esc(t.listingName)} · ${lastText(t)}</small></div>${t.unread?`<span class="chip live">${t.unread} new</span>`:''}<button class="btn pink sm" type="button" data-bth="${esc(t.id)}" data-lid="${esc(t.listingId)}">Reply</button></div>`).join(''):'<p class="hint">You’re all caught up.</p>'}</div>
-  <div class="dsec2"><h3>Your listings</h3>${d.listings.length?d.listings.map(l=>`<div class="drow">${avatar(l,44)}<div class="grow"><b>${esc(l.name)}</b><small>${l.reviewCount?`${l.rating.toFixed(1)} stars from ${l.reviewCount} review${l.reviewCount>1?'s':''}`:'No reviews yet'}${l.kind==='services'?' · '+(l.avgResponseSeconds==null?'no replies yet':'replies in about '+fmtReply(l.avgResponseSeconds)):''}</small></div><span class="chip ${l.status==='live'?'live':'pending'}">${esc(l.status)}</span>${l.kind==='services'?`<button class="btn ghost sm" type="button" data-view="${esc(l.id)}">View profile</button>`:''}</div>`).join(''):'<p class="hint">You haven’t listed anything yet.</p>'}<button class="btn dark sm" type="button" id="dash-add">${d.listings.length?'Add another listing':'List your business'}</button></div>
+  <div class="dsec2"><h3>Your listings</h3>${d.listings.length?d.listings.map(l=>`<div class="drow">${avatar(l,44)}<div class="grow"><b>${esc(l.name)}</b><small>${l.reviewCount?`${l.rating.toFixed(1)} stars from ${l.reviewCount} review${l.reviewCount>1?'s':''}`:'No reviews yet'}${l.kind==='services'?' · '+(l.avgResponseSeconds==null?'no replies yet':'replies in about '+fmtReply(l.avgResponseSeconds)):''}</small></div><span class="chip ${l.status==='live'?'live':'pending'}">${esc(STATUS[l.status]||l.status)}</span>${l.kind==='services'&&l.status!=='removed'?`<button class="btn ghost sm" type="button" data-view="${esc(l.id)}">View profile</button>`:''}</div>`).join(''):'<p class="hint">You haven’t listed anything yet.</p>'}<button class="btn dark sm" type="button" id="dash-add">${d.listings.length?'Add another listing':'List your business'}</button></div>
   ${d.reviews.length?`<div class="dsec2"><h3>Recent reviews</h3>${d.reviews.map(r=>`<div class="rv">${stars(r.rating)}<p>${esc(r.text)}</p><small>${esc(r.author)} on ${esc(r.listingName)} · ${esc(relTime(r.createdAt))}</small></div>`).join('')}</div>`:''}`;
 }
 
@@ -55,6 +65,7 @@ dsh.addEventListener('click',async e=>{
   const bt=t.closest('[data-bth]');if(bt){const id=bt.dataset.bth,l=bt.dataset.lid;closeDash();openThreadById(id,'b',l,bt);return}
   const rv=t.closest('[data-review]');if(rv){const id=rv.dataset.review;closeDash();openDetail(id,true);return}
   const vw=t.closest('[data-view]');if(vw){const id=vw.dataset.view;closeDash();openDetail(id);return}
+  const nk=t.closest('#ntc-ok');if(nk){const done=busy(nk);try{await API.noticesSeen();if(USER)delete USER.notices;dashBadge(0);loadDash()}catch(err){done();say(errMsg(err))}return}
   if(t.closest('#dash-add')){closeDash();openSheet({currentTarget:$('open-dash')});return}
   const up=t.closest('#dash-upgrade');
   if(up){const done=busy(up,'Switching…');try{setUser(await API.upgrade());say('You now have a business account');$('dash-title').textContent='Business dashboard';loadDash()}catch(err){done();say(errMsg(err))}}
