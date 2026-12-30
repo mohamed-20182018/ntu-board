@@ -18,8 +18,8 @@ function askLocation(ok,fail,btn){
 
 /* ---------- one slide ---------- */
 function slideHTML(it,i,n){
-  const c=CAT[it.cat]||CAT.Other,img=pics(it)[0],r=it.reviewCount||0;
-  return `<div class="pc-slide" data-cat="${esc(it.cat||'Other')}" role="group" aria-roledescription="slide" aria-label="${i+1} of ${n}: ${esc(it.name)}" ${i===P.slide?'':'aria-hidden="true" inert'}>
+  const c=CAT[it.cat]||CAT.Other,img=it.banner||(it.photos||[])[0],r=it.reviewCount||0;
+  return `<div class="pc-slide" role="group" aria-roledescription="slide" aria-label="${i+1} of ${n}: ${esc(it.name)}" ${i===P.slide?'':'aria-hidden="true" inert'}>
     <div class="pv" style="background:${c.c}">${img?`<img src="${esc(img)}" alt="" decoding="async" loading="lazy">`:`<span class="pv-ic">${svg(ICONS[c.i],72,1.4)}</span>`}${avatar(it,88)}</div>
     <div class="pinfo">
       <span class="svc">${esc(it.sub||it.cat)}</span>
@@ -28,7 +28,7 @@ function slideHTML(it,i,n){
       <div class="rate">${r&&it.rating!=null?`${stars(it.rating)}<span>${it.rating.toFixed(1)} (${r})</span>`:'<span>No reviews yet</span>'}</div>
       <p class="pdesc">${esc(it.desc)}</p>
       ${it.from?`<div class="meta"><span>${esc(it.from)}</span></div>`:''}
-      <div class="pc-ctas"><a class="btn pink" href="${esc(bizUrl(it.id))}">View profile</a><button class="btn ghost" type="button" data-dm="${esc(it.id)}">Message</button></div>
+      <div class="pc-ctas"><button class="btn pink" type="button" data-detail="${esc(it.id)}">View profile</button><button class="btn ghost" type="button" data-dm="${esc(it.id)}">Message</button></div>
     </div>
   </div>`;
 }

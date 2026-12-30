@@ -16,7 +16,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = +process.argv[2] || +process.env.PORT || 8787;
 const DATA = path.join(__dirname, 'data.json');
 const BASE = '/api/v1';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
 
 let state = null;
 try { state = JSON.parse(fs.readFileSync(DATA, 'utf8')); } catch (_) {}
@@ -92,7 +92,7 @@ http.createServer(async (req, res) => {
   if (url.pathname === '/js/config.js') { res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' }); return res.end(CONFIG_JS); }
   let p = decodeURIComponent(url.pathname); if (p.endsWith('/')) p += 'index.html';
   const file = path.normalize(path.join(ROOT, p));
-  const allowed = /^([a-z-]+\.html|css|js|img|fonts|docs)([\\/]|$)/.test(path.relative(ROOT, file));
+  const allowed = /^([a-z-]+\.html|css|js|docs)([\\/]|$)/.test(path.relative(ROOT, file));
   if (!file.startsWith(ROOT) || !allowed) { res.writeHead(404); return res.end('Not found'); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }

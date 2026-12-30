@@ -33,7 +33,7 @@ const API = (() => {
   /* ---------- Supabase listings ---------- */
   const SB_SUBS = { Hair: ['Barbers', 'Braids'], Nails: ['Gel & BIAB', 'Acrylics', 'Nail art'], Lashes: [], Food: ['Cakes & bakes', 'Meal prep', 'Hot meals', 'Snacks'], Photography: ['Grad shoots', 'Portraits', 'Events'] };
   const SUB_TO_CAT = {}; Object.keys(SB_SUBS).forEach(c => SB_SUBS[c].forEach(s => { SUB_TO_CAT[s] = c; }));
-  const SB_AREAS = ["City centre", "Arboretum", "Arnold", "Aspley", "Basford", "Beeston", "Bestwood", "Bilborough", "Bingham", "Bramcote", "Bulwell", "Carlton", "Carrington", "Chilwell", "Clifton", "Dunkirk", "Forest Fields", "Gedling", "Hucknall", "Hyson Green", "Lace Market", "Lenton", "Long Eaton", "Mapperley", "Netherfield", "Radcliffe on Trent", "Radford", "Ruddington", "Sherwood", "Sneinton", "Southwell", "St Ann's", "Stapleford", "The Meadows", "The Park", "Toton", "West Bridgford", "Wilford", "Wollaton", "Elsewhere in Notts", "Online"];
+  const SB_AREAS = ['City centre', 'Lenton', 'Radford', 'Beeston', 'West Bridgford', 'Sneinton', 'Online'];
   const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
   function rowToListing(kind, r) {
     const base = { id: (kind === 'services' ? 'sb_b_' : 'sb_s_') + r.id, kind, status: 'live', external: true, example: false, ownerId: 'u_supabase',
@@ -143,7 +143,6 @@ const API = (() => {
 
     meta: () => get('/meta'),
     top: () => get('/top'),
-    rankings: params => get('/rankings', params),
     recommended: params => get('/recommended', params),
     promoted: params => get('/promoted', params),
     areas: async () => (await get('/areas')).items,
@@ -164,11 +163,6 @@ const API = (() => {
     createListing: async b => (SB ? sbCreate(b) : (await post('/listings', b)).listing),
     isSupabase: !!SB,
     myListings: async () => (await get('/me/listings')).items,
-    /* the owner's side of one listing: { live, draft, changes: waiting|declined|null, status, review } */
-    myListing: id => get('/me/listings/' + encodeURIComponent(id)),
-    saveListing: (id, b) => post('/me/listings/' + encodeURIComponent(id), b),
-    hideListing: id => post('/me/listings/' + encodeURIComponent(id) + '/hide'),
-    showListing: id => post('/me/listings/' + encodeURIComponent(id) + '/show'),
     myProfile: () => get('/me/profile'),
     saveProfile: b => post('/me/profile', b),
     userProfile: id => get('/users/' + encodeURIComponent(id)),
@@ -184,7 +178,7 @@ const API = (() => {
     reviews: (id, o) => get('/listings/' + encodeURIComponent(id) + '/reviews', null, o),
     postReview: async (id, b) => (await post('/listings/' + encodeURIComponent(id) + '/reviews', b)).review,
 
-    unread: () => get('/unread'),   // { count, admin?: { listings, edits, reports } }
+    unread: async () => (await get('/unread')).count,
     threads: async (as, listingId) => (await get('/threads', { as, listingId })).items,
     openThread: async (listingId, text) => (await post('/threads', { listingId, text })).thread,
     thread: (id, as) => get('/threads/' + encodeURIComponent(id), { as }),
@@ -196,19 +190,6 @@ const API = (() => {
     markRead: (id, as) => post('/threads/' + encodeURIComponent(id) + '/read', null, { as }),
     completeAppointment: async (id, as) => (await post('/threads/' + encodeURIComponent(id) + '/complete', null, { as })).thread,
     report: (id, reason, as) => post('/threads/' + encodeURIComponent(id) + '/report', { reason }, { as }),
-
-    /* admin only (the server answers 404 to everyone else) */
-    adminQueue: () => get('/admin/queue'),
-    adminListing: async id => (await get('/admin/listings/' + encodeURIComponent(id))).listing,
-    adminSetListing: (id, b) => post('/admin/listings/' + encodeURIComponent(id), b),
-    adminChanges: (id, b) => post('/admin/listings/' + encodeURIComponent(id) + '/changes', b),
-    adminListings: params => get('/admin/listings', params),
-    adminWarn: (id, text) => post('/admin/listings/' + encodeURIComponent(id) + '/warn', { text }),
-    noticesSeen: () => post('/me/notices/seen'),
-    adminReport: id => get('/admin/reports/' + encodeURIComponent(id)),
-    adminCloseReport: id => post('/admin/reports/' + encodeURIComponent(id) + '/close'),
-    adminExamples: () => get('/admin/examples'),
-    adminSetExamples: action => post('/admin/examples', { action }),
 
     demoAppointment: listingId => post('/demo/appointments', { listingId })   // mock only
   };

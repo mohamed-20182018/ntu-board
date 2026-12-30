@@ -29,7 +29,6 @@ function drawProfile(){
         <p class="hint" role="status">${PF.up?'Uploading…':''}</p></div>
       <div class="f"><label for="pf-name">Name</label><input type="text" id="pf-name" maxlength="40" value="${esc(u.name)}" autocomplete="name"></div>
       <div class="f"><label for="pf-bio">Bio <span class="hint">up to 300 characters</span></label><textarea id="pf-bio" maxlength="300" placeholder="${biz?'What you do, where, and how to book.':'A line about you, like your course or what you’re usually booking.'}">${esc(u.bio)}</textarea></div>
-      ${u.emailMessages===undefined?'':`<label class="check" for="pf-mail"><input type="checkbox" id="pf-mail" ${u.emailMessages?'checked':''}><span>Email me when I get a new message</span></label>`}
       <p class="err" id="pf-err" role="alert" hidden></p>
       <div class="row-btns"><button class="btn ghost" type="button" id="pf-cancel">Cancel</button><button class="btn pink" type="submit" ${PF.up?'disabled':''}>Save profile</button></div>
     </form>`;
@@ -84,11 +83,11 @@ if(pfMain){
   pfMain.addEventListener('change',async e=>{
     if(e.target.id!=='pf-pic')return;
     const f=e.target.files[0];if(!f)return;
-    const keep={name:$('pf-name').value,bio:$('pf-bio').value};keep.mail=$('pf-mail')&&$('pf-mail').checked;
+    const keep={name:$('pf-name').value,bio:$('pf-bio').value};
     if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>15e6){say('Profile picture must be a JPG, PNG or WebP under 15MB.');return}
-    PF.up=true;drawProfile();$('pf-name').value=keep.name;$('pf-bio').value=keep.bio;if($('pf-mail'))$('pf-mail').checked=keep.mail;
+    PF.up=true;drawProfile();$('pf-name').value=keep.name;$('pf-bio').value=keep.bio;
     try{const r=await API.upload(await shrinkSquare(f),'avatar');PF.pic={id:r.id,url:r.url}}catch(err){say(errMsg(err))}
-    PF.up=false;drawProfile();$('pf-name').value=keep.name;$('pf-bio').value=keep.bio;if($('pf-mail'))$('pf-mail').checked=keep.mail;$('pf-pic').focus();
+    PF.up=false;drawProfile();$('pf-name').value=keep.name;$('pf-bio').value=keep.bio;$('pf-pic').focus();
   });
   pfMain.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -105,7 +104,7 @@ if(pfMain){
     if(!name){er.textContent='Add your name.';er.hidden=false;$('pf-name').focus();return}
     const done=busy(e.target.querySelector('button[type=submit]'),'Saving…');
     try{
-      const body={name,bio};if($('pf-mail'))body.emailMessages=$('pf-mail').checked;if(PF.pic)body.avatarId=PF.pic.id||null;
+      const body={name,bio};if(PF.pic)body.avatarId=PF.pic.id||null;
       PF.data=await API.saveProfile(body);PF.editing=false;PF.pic=null;
       setUser(Object.assign({},USER,{name:PF.data.user.name,avatar:PF.data.user.avatar,bio:PF.data.user.bio}));
       drawProfile();$('pf-title').focus();say('Profile saved');
